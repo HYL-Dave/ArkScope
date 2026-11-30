@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""
+Daily Data Update - thin CLI wrapper over the app scheduler core (3e-E)
+
+定位 (2026-06, F6 落定): 這是 app scheduler 的 CLI 薄包裝，不再自帶編排。每個
+source 都走 src/service/data_scheduler.run_source() —— 與 app Settings 的
+「Run now」完全同一條路：同 per-source 鎖（重疊直接 skip）、同 IBKR Gateway 鎖
+（序列化）、同 job_runs telemetry（collect.<source>，trigger='cli'）。Active
+sources 直寫本地 store。news 來源在進程內跑（adapter），IBKR
+來源維持 subprocess（進程隔離）。
+
+CLI 與 app 跨進程共用 file lock（data/locks/，flock）：同一 source 重疊會直接
+skip，IBKR Gateway 跨進程序列化（等待，最長 30 分鐘）。app 排程開啟時手動跑同一
+source 不會雙抓——但會被 skip，所以仍建議錯開。
+
+使用方式:
+    # 查看所有資料狀態
+    python -m src.daily_update --status
+
+    # 更新所有新聞 (顯式 scope 必填)
+    python -m src.daily_update --news --scope active-universe
+
+    # 更新所有新聞 + 股價
+    python -m src.daily_update --all --scope active-universe
+
+    # 單一 source / 顯式清單
+    python -m src.daily_update --massive --scope active-universe
+    python -m src.daily_update --ibkr-prices --tickers AAPL,MSFT,NVDA
+
+    # 模擬執行 (印出 per-source 計畫，不碰 IBKR/DB/job_runs)
+    python -m src.daily_update --all --scope active-universe --dry-run
+
+News collection:
+    Incremental cursors are independent per source and ticker. New tickers use
+    the shared INITIAL_NEWS_LOOKBACK target in src/news_collection_policy.py.
+    Requested windows and recorded successes do not establish complete coverage.
+"""
+
+import sys
+import logging
+import argparse
+from datetime import datetime, date, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from src.market_data_admin import local_market_stats
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+)
+logger = logging.getLogger(__name__)
+
+# Script directory
+SCRIPT_DIR = Path(__file__).parent
+REPO_ROOT = SCRIPT_DIR.parent
+
+# Repo root on sys.path so `--scope active-universe` can read the local
+# profile-state DB when this module is executed from outside the repo root.
+sys.path.insert(0, str(REPO_ROOT))
+
+
+class _RunTelemetry:
+    """Best-effort job_runs summary for the current CLI.
+
+    run_source owns per-source rows; main records one daily_update.run summary.
+    Recording never raises or changes the collection exit status. Disabled
+    telemetry does not construct a DAL or access its stores.
+    """
+
+    def __init__(self, enabled: bool, payload: Dict):
+        self._store = None
+        self._payload = payload
+        if not enabled:
+            return
+        try:
+            from src.service.job_runs_store import get_job_runs_store
+            from src.tools.data_access import DataAccessLayer
+
+            store = get_job_runs_store(DataAccessLayer())
+            if store.is_available():
+                self._store = store
+            else:
+                logger.debug("job telemetry: no DB backend — runs will not be recorded")
+        except Exception as e:  # noqa: BLE001 — telemetry must never break the runner
+            logger.debug(f"job telemetry unavailable: {e}")
+
+    def record(self, step: str, ok: bool, started_at: datetime,
+               finished_at: Optional[datetime] = None) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.record_completed_run(
+                f"daily_update.{step}",
+                status="succeeded" if ok else "failed",
+                started_at=started_at,
+                finished_at=finished_at or datetime.now(timezone.utc),
+                trigger_source="cli",
+                payload=self._payload,
+                error=None if ok else "step failed (non-zero exit); see runner output",
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"job telemetry record failed for {step}: {e}")
+
+def get_ibkr_prices_status() -> Dict:
+    """Get price status from the current local SQLite authority."""
+    stats = local_market_stats()
+    prices = stats["prices"]
+    latest_datetime = prices.get("latest_datetime")
+    latest_date = None
+    if isinstance(latest_datetime, str):
+        try:
+            latest_date = date.fromisoformat(latest_datetime[:10])
+        except ValueError:
+            latest_date = None
+    return {
+        'exists': stats["exists"],
+        'total_bars': prices.get("row_count", 0),
+        'latest_date': latest_date,
+        'tickers': prices.get("ticker_count", 0),
+    }
+
+
+def show_status():
+    """Display recorded news collection telemetry and current SQLite price status."""
+    from src.auth_drivers.probe_harness import redact
+    from src.market_data_admin import resolve_market_db_path
+    from src.news_sync_status import read_news_sync_status
+
+    logger.info("\n" + "=" * 70)
+    logger.info("DATA STATUS SUMMARY")
+    logger.info("=" * 70)
+
+    today = date.today()
+
+    news_unavailable = False
+    try:
+        news = read_news_sync_status(resolve_market_db_path())
+    except Exception:
+        news = None
+        news_unavailable = True
+        logger.warning("News status unavailable")
+
+    providers = news["providers"] if news is not None else {}
+    for provider, label in (
+        ("polygon", "MASSIVE"),
+        ("finnhub", "FINNHUB"),
+        ("ibkr", "IBKR"),
+    ):
+        logger.info("\n%s NEWS:", label)
+        if news_unavailable:
+            logger.info("   Status unavailable")
+            continue
+        recorded = providers.get(provider)
+        if recorded is None:
+            logger.info("   No recorded telemetry")
+            continue
+        logger.info("   Recorded collection status: %s", recorded["status"])
+        logger.info("   Last attempt: %s", recorded["last_attempt"] or "Not recorded")
+        logger.info("   Last success: %s", recorded["last_success"] or "Not recorded")
+        rows_added = f"{recorded['rows_added']:,}" if recorded["last_attempt"] else "Not recorded"
+        logger.info("   Rows added by run: %s", rows_added)
+        if recorded["last_error"]:
+            logger.info("   Last error: %s", redact(recorded["last_error"]))
+
+    # IBKR prices status
+    ibkr_prices = get_ibkr_prices_status()
+    if ibkr_prices['exists'] and ibkr_prices['total_bars'] > 0:
+        days_behind = (today - ibkr_prices['latest_date']).days if ibkr_prices['latest_date'] else '?'
+        logger.info(f"\n📈 IBKR PRICES:")
+        logger.info(f"   Total bars:     {ibkr_prices['total_bars']:,}")
+        logger.info(f"   Tickers:        {ibkr_prices['tickers']}")
+        logger.info(f"   Latest data:    {ibkr_prices['latest_date']} ({days_behind} days ago)")
+    else:
+        logger.info(f"\n📈 IBKR PRICES: No data found (requires TWS/Gateway)")
+
+    logger.info("\n" + "=" * 70)
+
+    # Recommendations
+    logger.info("\n📋 RECOMMENDED ACTIONS:")
+
+    if not ibkr_prices['exists'] or (ibkr_prices['latest_date'] and (today - ibkr_prices['latest_date']).days > 1):
+        logger.info("   - Run: python -m src.daily_update --ibkr-prices --scope active-universe (requires TWS/Gateway)")
+
+    logger.info("")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description='Daily Data Update - thin CLI wrapper over the app scheduler core',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+    # Show all data status
+    python -m src.daily_update --status
+
+    # Update all news (Massive + Finnhub + IBKR news)
+    python -m src.daily_update --news --scope active-universe
+
+    # Update all news + prices (explicit scope required; nothing guesses)
+    python -m src.daily_update --all --scope active-universe
+
+    # Update specific source
+    python -m src.daily_update --massive --scope active-universe
+    python -m src.daily_update --ibkr-prices --tickers AAPL,MSFT
+
+    # Dry run (prints the per-source plan; never touches IBKR/DB)
+    python -m src.daily_update --all --scope active-universe --dry-run
+
+Note: IBKR sources require TWS/Gateway running.
+      Every run is the SAME code path as the app's Run now (per-source locks,
+      IBKR serialization, job_runs telemetry collect.<source> trigger='cli').
+      Locks are CROSS-PROCESS (flock under data/locks/): overlapping the app
+      scheduler skips the run instead of double-fetching; IBKR serializes.
+      Explicit scope (--tickers / --scope active-universe) is required.
+        """
+    )
+
+    parser.add_argument('--status', action='store_true',
+                       help='Show current data status for all sources')
+    parser.add_argument('--all', action='store_true',
+                       help='Update all news sources + prices (needs --scope/--tickers)')
+    parser.add_argument('--news', action='store_true',
+                       help='Update all news sources (Massive + Finnhub + IBKR news)')
+    parser.add_argument('--massive', action='store_true',
+                       help='Update Massive news only')
+    parser.add_argument('--polygon', dest='massive', action='store_true',
+                       help=argparse.SUPPRESS)
+    parser.add_argument('--finnhub', action='store_true',
+                       help='Update Finnhub news only')
+    parser.add_argument('--ibkr-news', action='store_true',
+                       help='Update IBKR news only (requires TWS/Gateway)')
+    parser.add_argument('--ibkr-prices', action='store_true',
+                       help='Update IBKR prices only (requires TWS/Gateway)')
+    parser.add_argument('--dry-run', action='store_true',
+                       help='Show what would be done without executing')
+    parser.add_argument('--parallel', action='store_true',
+                       help='Run sources concurrently (per-source/IBKR locks still apply)')
+    parser.add_argument('--quiet', action='store_true',
+                       help='Suppress collector output (for background runs)')
+    parser.add_argument('--tickers', type=str, default=None,
+                       help='Explicit comma-separated ticker scope (overrides --scope)')
+    parser.add_argument('--scope', choices=['active-universe'], default=None,
+                       help='Ticker scope: active-universe reads the local profile DB (read-only)')
+
+    args = parser.parse_args()
+
+    args.ibkr_news = getattr(args, 'ibkr_news', False)
+    args.ibkr_prices = getattr(args, 'ibkr_prices', False)
+
+    if args.quiet:
+        logging.getLogger().setLevel(logging.WARNING)
+
+    # Default to status if no action is specified.
+    if not any([args.status, args.all, args.news, args.massive, args.finnhub,
+                args.ibkr_news, args.ibkr_prices]):
+        args.status = True
+
+    if args.status:
+        show_status()
+        return
+
+    # The ordered per-source plan (same step set as before the thin-wrapper
+    # rewrite.
+    sources: List[str] = []
+    if args.all or args.news or args.massive:
+        sources.append("polygon_news")
+    if args.all or args.news or args.finnhub:
+        sources.append("finnhub_news")
+    if args.all or args.news or args.ibkr_news:
+        sources.append("ibkr_news")
+    if args.all or args.ibkr_prices:
+        sources.append("ibkr_prices")
+
+    # Resolve the explicit scope once for every source; collectors no longer
+    # own an implicit universe default.
+    tickers: Optional[List[str]] = None
+    if sources:
+        if args.tickers:
+            tickers = [x.strip().upper() for x in args.tickers.split(',') if x.strip()]
+        elif args.scope == 'active-universe':
+            from src.active_universe import ActiveUniverseUnavailable
+            from src.universe_scope import resolve_active_universe
+
+            try:
+                tickers = resolve_active_universe()
+            except ActiveUniverseUnavailable as exc:
+                logger.error("%s: %s", exc.code, ",".join(exc.unavailable_sources))
+                sys.exit(1)
+            if not tickers:
+                logger.error("active-universe scope is empty/unavailable (profile DB)")
+                sys.exit(1)
+        else:
+            logger.error(
+                "explicit ticker scope required: --tickers A,B,... or --scope "
+                "active-universe (reads the local profile DB read-only)")
+            sys.exit(1)
+
+    start_time = datetime.now()
+    logger.info(f"\n{'#' * 70}")
+    logger.info(f"DAILY UPDATE STARTED: {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"{'#' * 70}")
+
+    if args.dry_run:
+        # Print the per-source plan and exit — a dry run never touches IBKR, the
+        # DB, or job_runs (protected contract).
+        logger.info("*** DRY RUN MODE - No actual collection ***")
+        logger.info(f"\nPLAN (scope: {len(tickers or [])} tickers):")
+        for s in sources:
+            logger.info(f"  {s}: direct-local collect")
+        logger.info("\nDry run complete (nothing executed).")
+        sys.exit(0)
+
+    from src.env_keys import ensure_env_loaded
+    ensure_env_loaded()
+    from src.service.data_scheduler import run_source
+
+    telem = _RunTelemetry(enabled=True, payload={
+        "flags": {k: bool(getattr(args, k, False)) for k in (
+            "all", "news", "massive", "finnhub", "ibkr_news", "ibkr_prices",
+            "parallel")},
+        "scope": args.scope,
+        "tickers": args.tickers,
+        "ticker_count": len(tickers or []),
+    })
+    run_started = datetime.now(timezone.utc)
+
+    # Execute through the scheduler core — the SAME path as the app's Run now:
+    # per-source locks (overlap skips), shared IBKR gateway lock, job_runs rows
+    # collect.<source> trigger='cli', direct-local collection.
+    results: Dict[str, bool] = {}
+
+    def _run(s: str) -> bool:
+        r = run_source(s, trigger_source="cli", tickers=tickers)
+        if r.get("status") == "skipped":
+            logger.warning(f"{s}: skipped — {r.get('reason')}")
+            return False
+        return r.get("status") == "succeeded"
+
+    if args.parallel and sources:
+        # Locks make this safe: news sources truly parallel, IBKR serialized.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+            futures = {s: pool.submit(_run, s) for s in sources}
+            for s, fut in futures.items():
+                results[s] = fut.result()
+    else:
+        for s in sources:
+            results[s] = _run(s)
+
+    # Summary
+    end_time = datetime.now()
+    logger.info(f"\n{'#' * 70}")
+    logger.info(f"DAILY UPDATE COMPLETED: {end_time.strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"Duration: {end_time - start_time}")
+    logger.info(f"{'#' * 70}")
+
+    logger.info("\nRESULTS:")
+    for source, success in results.items():
+        logger.info(f"  {source}: {'✅ Success' if success else '❌ Failed'}")
+
+    show_status()
+
+    # Whole-run summary row (the "last backfill" line the ops view shows); the
+    # per-source rows are written by run_source as collect.<source>.
+    telem.record("run", all(results.values()) if results else True, run_started)
+
+    sys.exit(0 if all(results.values()) else 1)
+
+
+if __name__ == "__main__":
+    main()

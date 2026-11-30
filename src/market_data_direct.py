@@ -1,0 +1,836 @@
+"""Direct provider-to-local market-data collection.
+
+This module writes the local ``prices`` table from IBKR or Massive and records
+provider-sync telemetry.
+
+Slice #2 COMPLETE — #2a (hermetic core) + #2b·1 (write lock) + #2b·2 (provider fetch +
+write path) + #2c (completed-days-only gap rule). The scheduler ``price_backfill`` source
++ ``run_source`` guard live in ``src/service/data_scheduler.py``.
+- ``backup_market_db``        : WAL-safe backup (SQLite backup API, NOT shutil.copyfile);
+- ``preflight_canonicalize``  : local-only create+seed ticker_aliases + fold existing
+                                rows (reuses slice-1 helpers); regularizes the live DB
+                                before any direct write. Does not
+                                take the write lock — its caller holds it (no nested flock);
+- ``_normalize_utc``          : exchange-local/aware datetime → the byte-identical UTC PK
+                                stored UTC key (the load-bearing dedup invariant);
+- ``market_write_lock``       : flocks the shared ``local_refresh.lock`` so a direct
+                                write never races another market writer;
+- ``detect_price_gaps``       : per-ticker MISSING TRADING DAYS among COMPLETE days
+                                (day-presence; weekend + US-holiday aware; the in-progress
+                                ET day is excluded until close — 2c — NOT a per-day
+                                bar-count completeness claim, see the naming note below);
+- ``provider_sync_runs`` / ``provider_sync_meta`` tables + helpers;
+- ``_ibkr_bars_to_rows`` / ``_polygon_results_to_rows`` + ``backfill_prices_direct``
+  (2b·2): IBKR-primary / Massive-fallback fetch → canonicalize-before-insert →
+  INSERT OR IGNORE → provider_sync telemetry, under ``market_write_lock``.
+
+Coverage v2 session truth and operator diagnostics live in ``src.market_coverage``.
+The day-presence helpers here remain private inputs to explicit generic executors;
+they are not an API coverage authority.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+from src.market_data_admin import (
+    _PRICE_INSERT,
+    _PRICES_SCHEMA,
+    _canonicalize_table_tickers,
+    _ensure_ticker_aliases,
+    _load_ticker_aliases,
+    _now,
+    resolve_market_db_path,
+)
+from src.market_sessions import (
+    EXCHANGE_TZ as _EXCHANGE_TZ,
+    RTH_COMPLETE_AFTER_ET as _RTH_COMPLETE_AFTER_ET,
+    complete_trading_days as _complete_trading_days,
+    is_session_complete as _is_session_complete,
+    normalize_now_et as _norm_now_et,
+)
+from src.tools.data_coverage_tools import _market_day_status
+from src.price_defaults import DEFAULT_PRICE_LOOKBACK_DAYS
+
+logger = logging.getLogger(__name__)
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# SAME flock file the scheduler's _LOCAL_REFRESH_FLOCK uses ("local_refresh") — so a
+# market_data.db concurrently. flock-per-FD mutexes both same-process and cross-process
+# (verified), so no shared threading.Lock / data_scheduler import is needed.
+_MARKET_WRITE_LOCK_NAME = "local_refresh"
+
+_CANON_DOMAINS = ("prices", "news", "fundamentals")
+# so a run status can round-trip without a separate validation contract.
+_VALID_RUN_STATUSES = frozenset({"running", "succeeded", "failed"})
+_PRICE_DAY_UNRESOLVED_AFTER_FETCH = "price_day_unresolved_after_fetch"
+_PRICE_COLLECTION_PARTIAL = "price_collection_partial"
+_PRICE_COLLECTION_FAILED = "price_collection_failed"
+
+_INTERVAL_DB = {"15min": "15min", "15 mins": "15min"}  # provider label → stored label
+
+
+class PriceCollectionUnavailable(RuntimeError):
+    """Safe top-level worker failure with a closed diagnostic code."""
+
+    def __init__(self, error_code: str):
+        self.error_code = error_code
+        super().__init__(error_code)
+
+
+# --- UTC PK normalization (the byte-match invariant) -------------------------------
+
+def _normalize_utc(dt: datetime, exchange_tz: str = _EXCHANGE_TZ) -> str:
+    """Return the canonical stored UTC timestamp, for example
+    ``'2026-06-22T13:30:00+0000'``.
+
+    A NAIVE datetime is assumed exchange-local (IBKR ``formatDate=1`` bars) and
+    localized via ZoneInfo (DST-correct per instant — NOT a fixed offset). An
+    aware datetime is converted as-is. Massive callers must pass an ALREADY-UTC-aware
+    datetime (``datetime.fromtimestamp(t/1000, timezone.utc)`` from the RAW epoch — do
+    NOT reuse polygon_source's local-naive ``item['datetime']``)."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo(exchange_tz))
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+
+def _market_lock_path() -> Path:
+    """The flock file market writes serialize on — identical to data_scheduler._lock_dir()
+    / 'local_refresh.lock' (env ARKSCOPE_LOCK_DIR override, else <repo>/data/locks), so the
+    direct backfill and the scheduler's mirror share ONE cross-process lock."""
+    base = Path(os.environ.get("ARKSCOPE_LOCK_DIR") or (_PROJECT_ROOT / "data" / "locks"))
+    return base / f"{_MARKET_WRITE_LOCK_NAME}.lock"
+
+
+@contextmanager
+def market_write_lock(timeout: float = 30.0, poll: float = 0.5):
+    """Serialize market_data.db writes on the shared ``local_refresh.lock``.
+
+    flock-per-FD mutexes same-process
+    AND cross-process; the kernel frees it on close/crash so a dead writer never wedges it.
+    Raises TimeoutError if the lock can't be taken within ``timeout``. Degrades to a no-op
+    (with a one-time warning) where fcntl is unavailable (non-POSIX), matching _FileLock."""
+    try:
+        import fcntl
+    except ImportError:  # non-POSIX
+        logger.warning("fcntl unavailable — market_write_lock degraded to no-op")
+        yield
+        return
+    path = _market_lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(path, "a+")
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("market_data.db write lock busy (timeout)")
+                time.sleep(poll)
+        yield
+    finally:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except Exception:  # noqa: BLE001 — close drops the lock regardless
+            pass
+        fh.close()
+
+
+# --- WAL-safe backup ---------------------------------------------------------------
+
+def backup_market_db(
+    src_path: str,
+    dest_path: str,
+    *,
+    overwrite: bool = True,
+) -> Optional[str]:
+    """WAL-safe snapshot of the market DB via the SQLite backup API (NOT a raw file
+    copy — a ``.db`` copy can miss rows still in an uncheckpointed ``-wal`` sidecar).
+    Returns dest_path on success, None if src is missing. ``overwrite=False`` reserves
+    the destination atomically and never clobbers an earlier operator backup."""
+    if not Path(src_path).exists():
+        return None
+    destination = Path(dest_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    reserved = False
+    if overwrite:
+        destination.unlink(missing_ok=True)
+    else:
+        fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+        reserved = True
+    # A read-write last connection would checkpoint and remove a stranded WAL.
+    src = sqlite3.connect(Path(src_path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10.0)
+    try:
+        dst = sqlite3.connect(destination)
+        try:
+            src.backup(dst)  # online backup — captures committed WAL pages too
+        finally:
+            dst.close()
+    except Exception:
+        if reserved:
+            destination.unlink(missing_ok=True)
+        raise
+    finally:
+        src.close()
+    return str(destination)
+
+
+# --- local-only preflight (regularize the live DB; reuse slice-1 helpers) ----------
+
+def preflight_canonicalize(db_path: Optional[str] = None) -> dict:
+    """Create and seed ``ticker_aliases`` and PK-safely fold existing
+    rows to canonical in the live market DB, so the read-side ``_canon`` stops being a
+    no-op and a direct write can never introduce an alias spelling. Idempotent. Safe on a
+    missing DB (no-op success) and a DB that already has aliases. MUST run before the
+    first direct backfill. Returns ``{ok, exists, created_aliases, folded:{table:count}}``."""
+    path = db_path or resolve_market_db_path()
+    if not Path(path).exists():
+        return {"ok": True, "exists": False, "created_aliases": False, "folded": {},
+                "note": "no local DB — nothing to regularize"}
+    conn = sqlite3.connect(path, timeout=10.0)
+    try:
+        conn.execute("PRAGMA busy_timeout = 10000")
+        had = bool(conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='ticker_aliases'"
+        ).fetchone())
+        _ensure_ticker_aliases(conn)
+        folded: Dict[str, int] = {}
+        for table in _CANON_DOMAINS:
+            try:
+                folded[table] = _canonicalize_table_tickers(conn, table)
+            except sqlite3.OperationalError:
+                folded[table] = 0  # table absent on a partial DB — tolerate (as incremental does)
+        conn.commit()
+        return {"ok": True, "exists": True, "created_aliases": not had, "folded": folded}
+    finally:
+        conn.close()
+
+
+# --- gap detection (MISSING TRADING DAYS — day-presence, not bar-count) ------------
+
+def detect_price_gaps(
+    tickers: List[str],
+    interval: str = "15min",
+    lookback_days: int = 30,
+    db_path: Optional[str] = None,
+    *,
+    today: Optional[date] = None,
+    now_et: Optional[datetime] = None,
+    include_incomplete_today: bool = False,
+) -> Dict[str, List[date]]:
+    """Per-ticker MISSING TRADING DAYS over the trailing ``lookback_days`` window.
+
+    A day is "missing" iff it is a US-equity TRADING day (weekends + US market holidays
+    excluded via ``data_coverage_tools._market_day_status``), is COMPLETE (see below), AND
+    the local ``prices`` table has ZERO bars for the (canonical) ticker at ``interval``.
+
+    COMPLETED-DAYS-ONLY (2c): the in-progress US trading day is NOT a gap candidate until
+    the session has closed — judged in **America/New_York** (NOT a UTC date, which would
+    misclassify around the Taipei-morning / UTC-rollover boundary). A day is complete iff
+    it is strictly before the current ET date, or it IS the current ET date and ET-now is
+    past ``_RTH_COMPLETE_AFTER_ET``. This stops a mid-session run from filling a PARTIAL day
+    (10 of ~26 bars) that day-presence would then freeze as "present" forever.
+    ``include_incomplete_today=True`` opts out (counts the in-progress day too).
+
+    Still DAY-PRESENCE among complete days, NOT bar-count completeness — a single bar marks
+    a complete day present; healing an already-partial day (bar-count / early-close session
+    model) is a deferred follow-up (B), intentionally out of scope here. The query ticker is
+    resolved through ``ticker_aliases``. Read-only; an absent prices table ⇒ every expected
+    (complete) trading day is reported missing."""
+    if not tickers:
+        return {}
+    now_et = _norm_now_et(now_et)
+    end = today or now_et.date()
+    start = end - timedelta(days=lookback_days)
+    expected = [
+        d for d in _daterange(start, end)
+        if _market_day_status(d)["is_trading_day"]
+        and (include_incomplete_today or _is_session_complete(d, now_et))
+    ]
+    path = db_path or resolve_market_db_path()
+    db_interval = _INTERVAL_DB.get(interval, interval)
+
+    out: Dict[str, List[date]] = {}
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        return {t: list(expected) for t in tickers}
+    try:
+        aliases = _load_ticker_aliases(conn)
+        has_prices = bool(conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='prices'").fetchone())
+        for t in tickers:
+            canon = aliases.get(t.upper(), t.upper())
+            present: set = set()
+            if has_prices:
+                rows = conn.execute(
+                    "SELECT DISTINCT substr(datetime, 1, 10) FROM prices "
+                    "WHERE ticker = ? AND interval = ?", (canon, db_interval)).fetchall()
+                present = {r[0] for r in rows}
+            out[t] = [d for d in expected if d.isoformat() not in present]
+    finally:
+        conn.close()
+    return out
+
+
+def _daterange(start: date, end: date):
+    d = start
+    while d <= end:
+        yield d
+        d += timedelta(days=1)
+
+
+# --- provider_sync telemetry (NEW tables — NOT market_sync_meta) -------------------
+
+_PROVIDER_SYNC_SCHEMA = """
+CREATE TABLE IF NOT EXISTS provider_sync_runs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider        TEXT NOT NULL,        -- 'ibkr' | 'polygon'
+    domain          TEXT NOT NULL DEFAULT 'prices',
+    interval        TEXT,
+    started_at      TEXT NOT NULL,
+    finished_at     TEXT,
+    tickers_scanned INTEGER DEFAULT 0,
+    gaps_found      INTEGER DEFAULT 0,
+    rows_added      INTEGER DEFAULT 0,
+    -- closed enum (matches JobRunsStore) — CHECK enforces it at the schema, not only the
+    -- _finish_provider_run Python guard. provider/domain are intentionally NOT CHECK'd
+    -- (extensible — more providers/domains likely; a CHECK there would force a migration).
+    status          TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
+    error           TEXT
+);
+CREATE TABLE IF NOT EXISTS provider_sync_meta (
+    provider          TEXT NOT NULL,
+    ticker            TEXT NOT NULL,      -- CANONICAL spelling only
+    interval          TEXT NOT NULL,
+    last_success      TEXT,
+    last_bar_datetime TEXT,
+    last_error        TEXT,
+    rows_added        INTEGER DEFAULT 0,
+    updated_at        TEXT NOT NULL,
+    PRIMARY KEY (provider, ticker, interval)
+);
+"""
+
+
+def _ensure_provider_sync_tables(conn) -> None:
+    """Idempotently create provider-sync telemetry tables."""
+    conn.executescript(_PROVIDER_SYNC_SCHEMA)
+
+
+def _start_provider_run(conn, *, provider: str, interval: str, domain: str = "prices") -> int:
+    cur = conn.execute(
+        "INSERT INTO provider_sync_runs (provider, domain, interval, started_at, status) "
+        "VALUES (?, ?, ?, ?, 'running')",
+        (provider, domain, interval, _now()))
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def _finish_provider_run(conn, run_id: int, *, status: str, tickers_scanned: int,
+                         gaps_found: int, rows_added: int, error: Optional[str]) -> None:
+    if status not in _VALID_RUN_STATUSES or status == "running":
+        raise ValueError(f"invalid terminal run status: {status!r} (allowed: succeeded|failed)")
+    conn.execute(
+        "UPDATE provider_sync_runs SET finished_at = ?, status = ?, tickers_scanned = ?, "
+        "gaps_found = ?, rows_added = ?, error = ? WHERE id = ?",
+        (_now(), status, tickers_scanned, gaps_found, rows_added, error, run_id))
+    conn.commit()
+
+
+def _reconcile_interrupted_provider_runs(
+    conn,
+    *,
+    started_before: str,
+    error: str,
+) -> list[int]:
+    """Terminalize stale provider_sync_runs rows left ``running`` by dead workers.
+
+    This is telemetry repair, not data repair. It lets provider-health surfaces stop
+    presenting an orphaned worker as normal live activity while preserving the row
+    as a failed attempt with the original started_at.
+    """
+    rows = conn.execute(
+        "SELECT id FROM provider_sync_runs WHERE status='running' AND started_at < ? "
+        "ORDER BY id",
+        (started_before,),
+    ).fetchall()
+    changed: list[int] = []
+    for row in rows:
+        run_id = int(row[0])
+        conn.execute(
+            "UPDATE provider_sync_runs SET finished_at=?, status='failed', error=? "
+            "WHERE id=? AND status='running'",
+            (_now(), error, run_id),
+        )
+        changed.append(run_id)
+    conn.commit()
+    return changed
+
+
+def _upsert_provider_meta(conn, *, provider: str, ticker: str, interval: str,
+                          last_bar_datetime: Optional[str], rows_added: int,
+                          error: Optional[str]) -> None:
+    """Per-(provider,ticker,interval) frontier. ``last_success`` advances only on a
+    success (error is None); an error preserves the prior ``last_success``. ``ticker``
+    must already be canonical (the caller canonicalizes before insert — lock 2)."""
+    now = _now()
+    last_success = None if error is not None else now
+    conn.execute(
+        "INSERT INTO provider_sync_meta "
+        "(provider, ticker, interval, last_success, last_bar_datetime, last_error, rows_added, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(provider, ticker, interval) DO UPDATE SET "
+        "  last_success = COALESCE(excluded.last_success, provider_sync_meta.last_success), "
+        "  last_bar_datetime = CASE "
+        "    WHEN excluded.last_bar_datetime IS NULL THEN provider_sync_meta.last_bar_datetime "
+        "    WHEN provider_sync_meta.last_bar_datetime IS NULL THEN excluded.last_bar_datetime "
+        "    WHEN excluded.last_bar_datetime > provider_sync_meta.last_bar_datetime "
+        "      THEN excluded.last_bar_datetime "
+        "    ELSE provider_sync_meta.last_bar_datetime END, "
+        "  last_error = excluded.last_error, rows_added = excluded.rows_added, updated_at = excluded.updated_at",
+        (provider, ticker, interval, last_success, last_bar_datetime, error, rows_added, now))
+    conn.commit()
+
+
+# --- 2b·2: provider bar → canonical prices-row mappers -----------------------------
+
+def _safe_ohlcv(o, h, l, c, v):
+    """(o,h,l,c,int(v)) with floats, or None if any OHLC is missing/NaN (unusable bar).
+    Volume NaN/None → 0 (a low-liquidity 0-volume bar is valid; a NaN is not a number)."""
+    for x in (o, h, l, c):
+        if x is None or (isinstance(x, float) and x != x):  # None or NaN
+            return None
+    try:
+        vol = int(v) if (v is not None and v == v) else 0
+    except (TypeError, ValueError):
+        vol = 0
+    return (float(o), float(h), float(l), float(c), vol)
+
+
+def _ibkr_bars_to_rows(canon: str, bars, interval: str) -> List[tuple]:
+    """IBKR IntradayBar list → prices rows under the CANONICAL ticker. formatDate=1 bars
+    carry an exchange-local NAIVE datetime → _normalize_utc localizes to the UTC PK string.
+    Bars with NaN/None OHLC are dropped."""
+    db_interval = _INTERVAL_DB.get(interval, interval)
+    rows = []
+    for b in bars:
+        ohlcv = _safe_ohlcv(b.open, b.high, b.low, b.close, b.volume)
+        if ohlcv is None:
+            continue
+        rows.append((canon, _normalize_utc(b.datetime), db_interval, *ohlcv))
+    return rows
+
+
+def _polygon_results_to_rows(canon: str, results, interval: str) -> List[tuple]:
+    """Massive raw agg results → prices rows. Uses the RAW epoch-ms ``t`` (UTC) → an
+    aware-UTC datetime — NOT polygon_source's mutated ``item['datetime']`` (LOCAL-naive,
+    which would mis-stamp the PK). ``o/h/l/c/v`` are the agg keys."""
+    db_interval = _INTERVAL_DB.get(interval, interval)
+    rows = []
+    for r in results:
+        t = r.get("t")
+        if t is None:
+            continue
+        dt = datetime.fromtimestamp(t / 1000, timezone.utc)
+        ohlcv = _safe_ohlcv(r.get("o"), r.get("h"), r.get("l"), r.get("c"), r.get("v"))
+        if ohlcv is None:
+            continue
+        rows.append((canon, _normalize_utc(dt), db_interval, *ohlcv))
+    return rows
+
+
+# --- 2b·2: backfill orchestration --------------------------------------------------
+
+_IBKR_CONNECT_TIMEOUT_S = 15  # short cold-connect timeout (default 60 churned ~5min when down)
+
+
+def _default_ibkr_src():
+    from data_sources.ibkr_client_id import ibkr_client_id_for
+    from data_sources.ibkr_source import IBKRDataSource
+    return IBKRDataSource(
+        timeout=_IBKR_CONNECT_TIMEOUT_S, client_id=ibkr_client_id_for("prices")
+    )
+
+
+def _default_polygon_src():  # pragma: no cover - exercised live (or via monkeypatch in tests)
+    from data_sources.polygon_source import PolygonDataSource
+    return PolygonDataSource()
+
+
+def _fetch_rows_for_gaps(canon, fetch_days, interval, provider, ibkr_src, polygon_src) -> List[tuple]:
+    """Provider bars for the COMPLETE-day window → canonical rows (top-up; ``fetch_days`` is
+    every complete trading day to cover, not just zero-bar gaps). IBKR primary fetches the
+    CONTIGUOUS [min,max] span in one request (auto-chunked; INSERT OR IGNORE dedupes).
+
+    Massive fallback (per day) engages whenever a successful IBKR request returns NO bars for
+    the span. Connection, contract-resolution, and historical-request failures propagate as
+    typed issues and are recorded per ticker; they never masquerade as a successful Massive
+    substitution. A genuinely empty response remains ambiguous (halt, delisting, or temporary
+    provider absence), so it may use Massive and is never treated as proof of delisting."""
+    start, end = min(fetch_days), max(fetch_days)
+    rows: List[tuple] = []
+    if provider == "ibkr" and ibkr_src is not None:
+        by_ticker = ibkr_src.fetch_historical_intraday([canon], start, end, interval="15 mins")
+        bars = by_ticker.get(canon, []) if isinstance(by_ticker, dict) else []
+        rows = _ibkr_bars_to_rows(canon, bars, interval)
+    if not rows and polygon_src is not None:  # IBKR reachable-but-empty → Massive (NOT on a raise)
+        for day in fetch_days:
+            results = polygon_src.fetch_intraday_prices(canon, day, multiplier=15, timespan="minute")
+            rows.extend(_polygon_results_to_rows(canon, results or [], interval))
+    return rows
+
+
+def _insert_rows(conn, rows) -> int:
+    """INSERT OR IGNORE the canonical rows; return how many were ACTUALLY inserted
+    (total_changes delta — IGNORE'd duplicates don't count)."""
+    if not rows:
+        return 0
+    before = conn.total_changes
+    conn.executemany(_PRICE_INSERT, rows)
+    conn.commit()
+    return conn.total_changes - before
+
+
+def _unresolved_price_target_dates(
+    conn,
+    *,
+    ticker: str,
+    interval: str,
+    targets: List[date],
+) -> List[date]:
+    unique_targets = sorted(set(targets))
+    if not unique_targets:
+        return []
+    placeholders = ", ".join("?" for _ in unique_targets)
+    target_ids = [target.isoformat() for target in unique_targets]
+    rows = conn.execute(
+        "SELECT DISTINCT substr(datetime, 1, 10) FROM prices "
+        "WHERE ticker = ? AND interval = ? "
+        f"AND substr(datetime, 1, 10) IN ({placeholders})",
+        (ticker, _INTERVAL_DB.get(interval, interval), *target_ids),
+    ).fetchall()
+    present = {str(row[0]) for row in rows}
+    return [target for target in unique_targets if target.isoformat() not in present]
+
+
+def _derive_price_collection_status(tickers_scanned: int, issue_count: int) -> str:
+    if tickers_scanned <= 0 or issue_count < 0 or issue_count > tickers_scanned:
+        raise ValueError("invalid price collection outcome counts")
+    if issue_count == 0:
+        return "succeeded"
+    if issue_count == tickers_scanned:
+        return "failed"
+    return "partial"
+
+
+def backfill_prices_direct(
+    tickers_arg: Optional[str] = None,
+    interval: str = "15min",
+    lookback_days: int = DEFAULT_PRICE_LOOKBACK_DAYS,
+    provider: str = "ibkr",
+    db_path: Optional[str] = None,
+    progress_cb=None,
+    *,
+    ibkr_src=None,
+    polygon_src=None,
+    today: Optional[date] = None,
+    now_et: Optional[datetime] = None,
+    acquire_gateway_lock: bool = True,
+    allow_provider_fallback: bool = True,
+    diagnostic_cb=None,
+) -> dict:
+    """Direct provider→SQLite price backfill (FULL-WINDOW TOP-UP, 2d) — heal sparse/partial
+    days in the local ``prices`` table from IBKR or Massive.
+
+    TOP-UP not zero-bar-gap (the canary finding): a day with 1 of 26 bars is day-presence
+    "present" yet actually broken (IBKR has the full day). So this fetches EVERY COMPLETE
+    trading day in the lookback window per ticker and ``INSERT OR IGNORE``s — present bars
+    dedupe on the PK, missing bars fill. Heals sparse days (1→26) and tops up partial days on
+    a later run once the provider has them, with NO bar-count/early-close session model. The
+    in-progress ET day is excluded (2c) so we don't churn today every run; a partial today
+    completes on a later run after close. NOTE: INSERT OR IGNORE only ADDS missing bars — it
+    does not correct an existing wrong OHLCV value (out of scope; the problem is missing/sparse).
+
+    Uses short ``market_write_lock`` sections only for local SQLite writes: prepare/schema +
+    canonicalization first, then provider fetch happens outside the lock, then a commit lock
+    inserts rows + telemetry. Tickers canonicalized + deduped before fetch/insert. Per-ticker
+    failure isolated (never aborts the batch); EMPTY scope fails loud. ``ibkr_src``/
+    ``polygon_src`` injectable for tests, else lazily constructed. Scheduler worker calls with
+    ``tickers_arg`` (CSV) + ``progress_cb``."""
+    path = db_path or resolve_market_db_path()
+    if tickers_arg is not None:
+        raw = [t.strip() for t in tickers_arg.split(",") if t.strip()]
+    else:
+        from src.universe_scope import resolve_active_universe
+        raw = list(resolve_active_universe())
+    if not raw:
+        raise RuntimeError("backfill_prices_direct: empty ticker scope (active universe unavailable)")
+
+    owned_ibkr = provider == "ibkr" and ibkr_src is None
+    if provider == "ibkr":
+        if ibkr_src is None:
+            ibkr_src = _default_ibkr_src()
+        if polygon_src is None and allow_provider_fallback:
+            # IBKR primary + Massive FALLBACK (the documented design) — also on the live
+            # path, not just when a test injects polygon_src. Best-effort: a missing
+            # A missing Massive key (construction raises) must not break IBKR-only backfill.
+            try:
+                polygon_src = _default_polygon_src()
+            except Exception:  # noqa: BLE001
+                logger.info("Massive fallback unavailable (e.g. no API key); IBKR-only backfill")
+                polygon_src = None
+        if not allow_provider_fallback:
+            polygon_src = None
+    elif provider == "polygon" and polygon_src is None:
+        polygon_src = _default_polygon_src()
+
+    # Shared ArkScope Gateway admission policy. The
+    # scheduler's price_backfill adapter ALREADY holds it (run_source) → passes
+    # acquire_gateway_lock=False to avoid re-acquiring the non-reentrant lock (self-deadlock).
+    # Held across preflight + fetch; nullcontext for the polygon path / when the caller holds it.
+    from contextlib import nullcontext
+
+    from src.ibkr_gateway_lock import ibkr_gateway_lock
+    gateway = (ibkr_gateway_lock() if provider == "ibkr" and acquire_gateway_lock
+               else nullcontext())
+    with gateway:
+        previous_diagnostic = getattr(ibkr_src, "price_progress_cb", None)
+        if ibkr_src is not None and hasattr(ibkr_src, "price_progress_cb"):
+            ibkr_src.price_progress_cb = diagnostic_cb
+        try:
+            return _run_backfill_body(
+                provider=provider, ibkr_src=ibkr_src, polygon_src=polygon_src, raw=raw, path=path,
+                interval=interval, lookback_days=lookback_days, today=today, now_et=now_et,
+                progress_cb=progress_cb, diagnostic_cb=diagnostic_cb)
+        finally:
+            if ibkr_src is not None and hasattr(ibkr_src, "price_progress_cb"):
+                ibkr_src.price_progress_cb = previous_diagnostic
+            if owned_ibkr:
+                if diagnostic_cb:
+                    diagnostic_cb("disconnecting")
+                ibkr_src.disconnect()
+
+
+def _run_backfill_body(*, provider, ibkr_src, polygon_src, raw, path, interval,
+                       lookback_days, today, now_et, progress_cb, diagnostic_cb=None) -> dict:
+    """The backfill work, extracted so backfill_prices_direct can wrap it in the shared
+    Gateway lock. IBKR connection preflight stays BEFORE market_write_lock (2e: fail fast before
+    holding the DB write lock). Provider fetch happens outside the DB write lock."""
+    # 2e PREFLIGHT: for the IBKR path, verify the Gateway API handshake BEFORE taking the
+    # market write lock. A cold-connect failure fails the run FAST and LOUD here — never
+    # holding the DB write lock while churning (the unattended-scheduler hazard the live
+    # re-canary exposed), never creating a dangling 'running' provider_sync_runs row. Only
+    # gates IBKR; provider='polygon' has no Gateway dependency. Best-effort connect() probe;
+    # if the source has no connect() (older/test doubles) the preflight is skipped.
+    if provider == "ibkr" and ibkr_src is not None and hasattr(ibkr_src, "connect"):
+        if diagnostic_cb:
+            diagnostic_cb("connecting")
+        try:
+            ok = ibkr_src.connect()
+        except Exception as e:  # noqa: BLE001 — surface as a loud run failure
+            raise PriceCollectionUnavailable("ibkr_gateway_unavailable") from e
+        if not ok:
+            raise PriceCollectionUnavailable("ibkr_gateway_unavailable")
+
+    now_et = _norm_now_et(now_et)
+    end = today or now_et.date()
+    start = end - timedelta(days=lookback_days)
+    fetch_days = _complete_trading_days(start, end, now_et)  # the top-up window (2c-gated)
+    rollup = {
+        "status": "succeeded",
+        "provider": provider,
+        "tickers_scanned": 0,
+        "succeeded_ticker_count": 0,
+        "gaps_found": 0,
+        "rows_added": 0,
+        "errors": {},
+        "unresolved_after_fetch_count": 0,
+        "unresolved_after_fetch_tickers": [],
+    }
+
+    if diagnostic_cb:
+        diagnostic_cb("preparing")
+    with market_write_lock():
+        preflight_canonicalize(path)  # local-only regularize; does NOT take the lock
+        conn = sqlite3.connect(path, timeout=10.0)
+        try:
+            conn.execute("PRAGMA busy_timeout = 10000")
+            try:
+                conn.execute("PRAGMA journal_mode = WAL")
+            except sqlite3.OperationalError:
+                pass
+            conn.executescript(_PRICES_SCHEMA)  # tolerate a fresh DB
+            _ensure_provider_sync_tables(conn)
+            aliases = _load_ticker_aliases(conn)
+            scope, seen = [], set()
+            for t in raw:
+                c = aliases.get(t.upper(), t.upper())
+                if c not in seen:
+                    seen.add(c)
+                    scope.append(c)
+        finally:
+            conn.close()
+
+    buffered: dict[str, dict[str, object]] = {}
+    total = len(scope)
+    for i, canon in enumerate(scope, 1):
+        if diagnostic_cb:
+            diagnostic_cb("fetching", canon)
+        zero_bar: list[date] = []
+        try:
+            # TOP-UP: fetch the WHOLE complete-day window (not just zero-bar days)
+            # so sparse/partial days heal. INSERT OR IGNORE dedupes present bars.
+            # zero-bar days are still counted for reporting (informative only).
+            zero_bar = detect_price_gaps([canon], interval=interval,
+                                         lookback_days=lookback_days, db_path=path,
+                                         today=end, now_et=now_et)[canon]
+            rows = (
+                _fetch_rows_for_gaps(canon, fetch_days, interval, provider,
+                                     ibkr_src, polygon_src)
+                if fetch_days else []
+            )
+            buffered[canon] = {"rows": rows, "gaps": zero_bar, "error": None}
+        except Exception as e:  # noqa: BLE001 — per-ticker isolation, never fatal
+            error = str(e).strip() or type(e).__name__
+            buffered[canon] = {"rows": [], "gaps": zero_bar, "error": error}
+        if progress_cb:
+            progress_cb(i, total, canon)
+
+    if diagnostic_cb:
+        diagnostic_cb("committing")
+    with market_write_lock():
+        conn = sqlite3.connect(path, timeout=10.0)
+        try:
+            conn.execute("PRAGMA busy_timeout = 10000")
+            try:
+                conn.execute("PRAGMA journal_mode = WAL")
+            except sqlite3.OperationalError:
+                pass
+            # Setup (schema / ensure-tables / load-aliases / _start_provider_run) runs
+            # BEFORE the run is recorded, so a failure here is intentionally fail-loud with
+            # NO provider_sync_runs audit row — it cannot be: the run/table don't exist yet.
+            # The conn is still closed + the lock released (outer try/finally + the `with`).
+            conn.executescript(_PRICES_SCHEMA)  # tolerate a fresh DB
+            _ensure_provider_sync_tables(conn)
+            run_id = _start_provider_run(conn, provider=provider, interval=interval)
+            try:
+                for canon in scope:
+                    item = buffered.get(canon, {"rows": [], "gaps": [], "error": None})
+                    rollup["tickers_scanned"] += 1
+                    gaps = item.get("gaps")
+                    if isinstance(gaps, list):
+                        rollup["gaps_found"] += len(gaps)
+                    error = item.get("error")
+                    if error is not None:
+                        rollup["errors"][canon] = str(error)
+                        # The recovery telemetry write must itself be best-effort: if it
+                        # raises (same conn already faulting — disk/lock), it must NOT escape
+                        # to the outer handler and reclassify a per-ticker error as a fatal
+                        # batch abort (that would defeat the isolation guarantee).
+                        try:
+                            _upsert_provider_meta(conn, provider=provider, ticker=canon,
+                                                  interval=interval, last_bar_datetime=None,
+                                                  rows_added=0, error=str(error))
+                        except Exception:  # noqa: BLE001
+                            logger.warning("provider_sync_meta write failed for %s (per-ticker "
+                                           "error recovery); continuing", canon, exc_info=True)
+                        continue
+                    try:
+                        rows = item.get("rows")
+                        rows = rows if isinstance(rows, list) else []
+                        targets = item.get("gaps")
+                        targets = targets if isinstance(targets, list) else []
+                        added = _insert_rows(conn, rows)
+                        rollup["rows_added"] += added
+                        last_bar = max((row[1] for row in rows), default=None)
+                        unresolved = _unresolved_price_target_dates(
+                            conn,
+                            ticker=canon,
+                            interval=interval,
+                            targets=targets,
+                        )
+                        if unresolved:
+                            rollup["errors"][canon] = _PRICE_DAY_UNRESOLVED_AFTER_FETCH
+                            rollup["unresolved_after_fetch_tickers"].append(canon)
+                            _upsert_provider_meta(
+                                conn,
+                                provider=provider,
+                                ticker=canon,
+                                interval=interval,
+                                last_bar_datetime=last_bar,
+                                rows_added=added,
+                                error=_PRICE_DAY_UNRESOLVED_AFTER_FETCH,
+                            )
+                        else:
+                            rollup["succeeded_ticker_count"] += 1
+                            _upsert_provider_meta(
+                                conn,
+                                provider=provider,
+                                ticker=canon,
+                                interval=interval,
+                                last_bar_datetime=last_bar,
+                                rows_added=added,
+                                error=None,
+                            )
+                    except Exception as e:  # noqa: BLE001 — per-ticker isolation, never fatal
+                        rollup["errors"][canon] = str(e)
+                        try:
+                            _upsert_provider_meta(conn, provider=provider, ticker=canon,
+                                                  interval=interval, last_bar_datetime=None,
+                                                  rows_added=0, error=str(e))
+                        except Exception:  # noqa: BLE001
+                            logger.warning("provider_sync_meta write failed for %s (per-ticker "
+                                           "commit error recovery); continuing", canon, exc_info=True)
+            except Exception as e:  # a non-per-ticker failure (rare) fails the whole run
+                # Best-effort finalize: if the 'failed' write itself raises, it must NOT
+                # mask the original error (the bare `raise` re-propagates it + its traceback).
+                try:
+                    _finish_provider_run(conn, run_id, status="failed",
+                                         tickers_scanned=rollup["tickers_scanned"],
+                                         gaps_found=rollup["gaps_found"],
+                                         rows_added=rollup["rows_added"], error=str(e))
+                except Exception:  # noqa: BLE001
+                    logger.warning("provider_sync_runs failed-finalize write failed; "
+                                   "run row may stay 'running'", exc_info=True)
+                raise
+            unresolved_tickers = sorted(set(rollup["unresolved_after_fetch_tickers"]))
+            rollup["unresolved_after_fetch_tickers"] = unresolved_tickers
+            rollup["unresolved_after_fetch_count"] = len(unresolved_tickers)
+            issue_count = len(rollup["errors"])
+            rollup["succeeded_ticker_count"] = rollup["tickers_scanned"] - issue_count
+            rollup["status"] = _derive_price_collection_status(
+                rollup["tickers_scanned"],
+                issue_count,
+            )
+            run_error = {
+                "succeeded": None,
+                "partial": _PRICE_COLLECTION_PARTIAL,
+                "failed": _PRICE_COLLECTION_FAILED,
+            }[rollup["status"]]
+            _finish_provider_run(
+                conn,
+                run_id,
+                status="succeeded" if rollup["status"] == "succeeded" else "failed",
+                tickers_scanned=rollup["tickers_scanned"],
+                gaps_found=rollup["gaps_found"],
+                rows_added=rollup["rows_added"],
+                error=run_error,
+            )
+        finally:
+            conn.close()
+    if diagnostic_cb:
+        diagnostic_cb("complete")
+    return rollup

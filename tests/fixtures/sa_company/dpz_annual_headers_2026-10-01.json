@@ -1,0 +1,9 @@
+{
+  "source": "User-provided DPZ Annual Income Statement screenshot, 2026-10-01 23:35:29 Asia/Taipei",
+  "scope": "Visible controls and column labels only; no inferred fiscal end dates or units",
+  "period": "Annual",
+  "view": "Absolute",
+  "order": "Latest on the Left",
+  "currency": "United States Dollar (USD)",
+  "labels": ["TTM", "Dec 2025", "Dec 2024", "Dec 2023", "Jan 2023", "Jan 2022", "Jan 2021", "Dec 2019", "Dec 2018", "Dec 2017", "Jan 2017"]
+}

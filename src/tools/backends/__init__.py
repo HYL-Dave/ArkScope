@@ -1,0 +1,82 @@
+"""Backend protocols for current local data access."""
+
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Protocol, runtime_checkable
+
+import pandas as pd
+
+from .local_capabilities import LocalDataCapabilities
+
+
+@runtime_checkable
+class DataBackend(Protocol):
+    """
+    Protocol defining the data access contract.
+
+    Any backend (file-based, database, etc.) must implement these methods.
+    All methods return pandas DataFrames or dicts with consistent column names.
+    """
+
+    def query_news(
+        self,
+        ticker: Optional[str] = None,
+        days: int = 30,
+        source: str = "auto",
+    ) -> pd.DataFrame:
+        """
+        Query news articles.
+
+        Args:
+            ticker: Filter by ticker (None = all tickers)
+            days: Lookback period in days
+            source: Data source (IBKR, Massive, auto; Massive uses the legacy polygon wire value)
+        Returns:
+            DataFrame with columns:
+                date, ticker, title, source, url, publisher, description
+        """
+        ...
+
+    def query_prices(
+        self,
+        ticker: str,
+        interval: str = "15min",
+        days: int = 30,
+    ) -> pd.DataFrame:
+        """
+        Query OHLCV price bars.
+
+        Args:
+            ticker: Stock ticker
+            interval: Bar interval (15min, 1h, 1d)
+            days: Lookback period in days
+
+        Returns:
+            DataFrame with columns: datetime, open, high, low, close, volume
+        """
+        ...
+
+    def query_fundamentals(self, ticker: str) -> dict:
+        """
+        Query fundamental data for a ticker.
+
+        Returns:
+            Dict with raw fundamental data (snapshot).
+            Keys depend on data source (IBKR, SEC, etc.)
+        """
+        ...
+
+    def get_available_tickers(self, data_type: str) -> List[str]:
+        """
+        List tickers with available data of a given type.
+
+        Args:
+            data_type: One of 'news', 'prices', or 'fundamentals'
+
+        Returns:
+            Sorted list of ticker symbols
+        """
+        ...
+
+
+__all__ = ["DataBackend", "LocalDataCapabilities"]

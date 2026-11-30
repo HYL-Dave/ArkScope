@@ -1,0 +1,29 @@
+{
+  "evidence": "Same 22 news IDs as the October 13 rollout audit, reobserved by the natural schedule; time-only fields from a read-only snapshot. Taipei is the only live-verified browser zone.",
+  "observed_at": "2026-10-12T16:54:49.678Z",
+  "browser_timezone": "Asia/Taipei",
+  "pairs": [
+    {"news_id": "4652179", "label": "Yesterday, 12:22 PM", "detail_at": "2026-10-12T16:22:36+00:00"},
+    {"news_id": "4652170", "label": "Yesterday, 12:14 PM", "detail_at": "2026-10-12T16:14:46+00:00"},
+    {"news_id": "4652181", "label": "Yesterday, 12:14 PM", "detail_at": "2026-10-12T16:14:30+00:00"},
+    {"news_id": "4652180", "label": "Yesterday, 12:14 PM", "detail_at": "2026-10-12T16:14:11+00:00"},
+    {"news_id": "4652178", "label": "Yesterday, 12:11 PM", "detail_at": "2026-10-12T16:11:59+00:00"},
+    {"news_id": "4652171", "label": "Yesterday, 12:01 PM", "detail_at": "2026-10-12T16:01:26+00:00"},
+    {"news_id": "4652173", "label": "Yesterday, 11:59 AM", "detail_at": "2026-10-12T15:59:41+00:00"},
+    {"news_id": "4652177", "label": "Yesterday, 11:59 AM", "detail_at": "2026-10-12T15:59:31+00:00"},
+    {"news_id": "4652168", "label": "Yesterday, 11:57 AM", "detail_at": "2026-10-12T15:57:38+00:00"},
+    {"news_id": "4652113", "label": "Yesterday, 11:50 AM", "detail_at": "2026-10-12T15:50:36+00:00"},
+    {"news_id": "4652174", "label": "Yesterday, 11:48 AM", "detail_at": "2026-10-12T15:48:27+00:00"},
+    {"news_id": "4652169", "label": "Yesterday, 11:45 AM", "detail_at": "2026-10-12T15:45:07+00:00"},
+    {"news_id": "4652161", "label": "Yesterday, 11:37 AM", "detail_at": "2026-10-12T15:37:26+00:00"},
+    {"news_id": "4652167", "label": "Yesterday, 11:34 AM", "detail_at": "2026-10-12T15:34:48+00:00"},
+    {"news_id": "4652164", "label": "Yesterday, 11:32 AM", "detail_at": "2026-10-12T15:32:59+00:00"},
+    {"news_id": "4652165", "label": "Yesterday, 11:31 AM", "detail_at": "2026-10-12T15:31:27+00:00"},
+    {"news_id": "4652166", "label": "Yesterday, 11:25 AM", "detail_at": "2026-10-12T15:25:54+00:00"},
+    {"news_id": "4652163", "label": "Yesterday, 11:24 AM", "detail_at": "2026-10-12T15:24:47+00:00"},
+    {"news_id": "4652160", "label": "Yesterday, 11:23 AM", "detail_at": "2026-10-12T15:23:30+00:00"},
+    {"news_id": "4652162", "label": "Yesterday, 11:22 AM", "detail_at": "2026-10-12T15:22:44+00:00"},
+    {"news_id": "4652159", "label": "Yesterday, 11:19 AM", "detail_at": "2026-10-12T15:19:00+00:00"},
+    {"news_id": "4652176", "label": "Yesterday, 12:34 PM", "detail_at": "2026-10-12T16:34:15+00:00"}
+  ]
+}

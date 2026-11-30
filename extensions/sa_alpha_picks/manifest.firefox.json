@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "SA Alpha Picks Exporter",
+  "version": "1.0.0",
+  "description": "Export Seeking Alpha Alpha Picks portfolio data for ArkScope",
+  "permissions": [
+    "alarms",
+    "scripting",
+    "nativeMessaging",
+    "tabs",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://seekingalpha.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "compat_firefox.js",
+      "extension_run_protocol.js",
+      "extension_diagnostics.js",
+      "extension_telemetry.js",
+      "company_refresh.js",
+      "acquisition_queue.js",
+      "acquisition_client.js",
+      "article_body_recovery.js",
+      "comment_time.js",
+      "comment_capture.js",
+      "comment_repair.js",
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "SA Alpha Picks"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "sa-alpha-picks@mindfulrl.local",
+      "strict_min_version": "121.0"
+    }
+  },
+  "icons": {}
+}

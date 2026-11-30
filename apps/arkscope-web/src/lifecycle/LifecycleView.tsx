@@ -1,0 +1,1 @@
+export { LifecycleView } from "./InvestigationView";

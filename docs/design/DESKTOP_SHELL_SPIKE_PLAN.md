@@ -1,0 +1,169 @@
+# ArkScope Desktop Shell — Spike Plan (execution plan, not a spec)
+
+**Date**: 2026-06-04
+**Status**: REVIEWED / READY TO SCAFFOLD — decisions locked 2026-06-04. This is a thin
+**execution plan to avoid the first cut going crooked**, NOT a product spec.
+**Authority**: product = `ARKSCOPE_WORKBENCH_PRODUCT_SPEC.md`; architecture/storage/
+layers = `LOCAL_FIRST_RESEARCH_WORKBENCH_SPEC.md` (wins on any conflict); tools =
+`ARKSCOPE_TOOL_CATALOG.md`; providers = `ARKSCOPE_PROVIDER_CATALOG.md`; UI/UX intent
+= `DESKTOP_APP_VISION_DRAFT.md`. The shell is the **Workbench UI layer (SPEC layer 1)**;
+it must read the same local profile directory and must **not** build its own DB/config
+layer (SPEC §2.1).
+
+> 中文摘要：這是 desktop-shell 的**第一刀執行計畫**（不是規格書），鎖 repo 佈局 / stack /
+> sidecar 生命週期 / 第一個 endpoint / 第一個 UI / smoke gate；本輪已決策，下一步 scaffold。
+> 關鍵事實：**Python sidecar 已經存在**（`python -m src.api`, FastAPI, port 8420, 14 routers
+> 含 `/status`），所以 spike 主要是 Electron+React 殼 + sidecar 生命週期 + 顯示既有 endpoint，
+> 不是從零做後端。
+
+---
+
+## 0. What already exists (grounding — do NOT rebuild)
+
+- **FastAPI sidecar is built**: `src/api/app.py` (`create_app()` factory) + `python -m src.api`
+  (`uvicorn`, port **8420**, `reload=True`). 14 route modules registered: news, prices,
+  options, signals, scan, fundamentals, config, **health**, query, analysis, jobs,
+  seeking_alpha, reports, macro_calendar.
+- **`/status` endpoint** (`src/api/routes/health.py`) returns, with **no agent call**:
+  `status`, `timestamp`, `tools_registered` (now **51**), `tool_categories{news,prices,
+  options,signals,analysis}`, `data_sources{news_tickers, price_tickers, iv_tickers,
+  fundamentals_tickers}`. **This is the spike's first screen.**
+- Singletons via `src/api/dependencies.py` (`get_dal`, `get_registry`); warmed in `lifespan`.
+- The agent / dual-SDK layer, DAL, providers, SA pipeline all exist and are canon-described.
+
+→ The spike touches Python only for sidecar hygiene: env-driven `127.0.0.1` bind/port,
+optional localhost token enforcement, and a cheap `/healthz` liveness route. **No new tools,
+no agent wiring.**
+
+---
+
+## 1. Repo layout (locked for spike)
+
+```
+apps/
+  arkscope-web/        # Vite + React renderer (the cockpit UI). Runnable standalone in a browser against a running sidecar.
+  arkscope-desktop/    # Electron main + preload. Spawns/owns the Python sidecar, loads arkscope-web.
+src/api/               # EXISTING FastAPI sidecar — unchanged entrypoint (python -m src.api).
+```
+
+- Two packages (web vs desktop) so the **UI is browser-runnable** (fast dev, testable,
+  future web deploy) and Electron is a **thin shell** around it — not a monolith.
+- Each `apps/*` has its own `package.json`; a tiny root `package.json` declares **npm
+  workspaces** and convenience scripts only. No pnpm requirement, no broad JS dependency
+  churn at repo root.
+- Python sidecar stays where it is; the desktop app **shells out to it**, it is not vendored.
+
+---
+
+## 2. Stack decision
+
+**Chosen: Electron + React/Vite + the existing local Python/FastAPI sidecar.**
+
+Rationale (gpt-5.5 + grounded): ArkScope's hard part is not "show a UI" — it's **packaging
++ owning a Python sidecar, health/log/lifecycle, provider/key/settings, local DB,
+browser-automation (future CloakBrowser spike), the SA extension/native-host, long-running
+agent lifecycle**. Electron has the most mature story for all of that, and a Python-backed
+stock-analysis desktop app (daily_stock_analysis) is a proven precedent for exactly this
+shape (FastAPI backend + Vite/React + Electron that spawns the backend and waits on health).
+
+**Rejected/deferred: Tauri.** Genuinely lighter (smaller bundle, system WebView, clean Rust
+sidecar boundary) and the user has Tauri experience — kept as a **comparison spike only**,
+not the main line. Reasons it's not v1: the friction here is the Python sidecar + native-host
++ settings + long agent lifecycle, where Electron is lower-friction; revisit if bundle
+size / memory become real problems.
+
+---
+
+## 3. Sidecar lifecycle (the load-bearing part)
+
+- **Dev mode**: web can point at a developer-run sidecar (`python -m src.api`) for fast
+  iteration; Electron dev should exercise the real lifecycle by spawning the sidecar.
+  Hot-reload both sides independently.
+- **Desktop (packaged) mode**: Electron main **spawns** the Python sidecar as a child
+  process, **binds `127.0.0.1` only** (not `0.0.0.0` — never expose the API to the LAN),
+  on a **free/ephemeral port** discovered at launch (not hard-coded 8420, to avoid clashes),
+  passes it to the renderer. `python -m src.api` must learn env-driven `ARKSCOPE_API_HOST`
+  / `ARKSCOPE_API_PORT` so the shell never has to use the current `0.0.0.0:8420` default.
+- **Localhost token**: Electron generates a per-run token and passes it via
+  `ARKSCOPE_API_TOKEN`; the API enforces it only when set. Existing dev/test flows with no
+  token remain unchanged.
+- **Readiness**: Electron shows a loading screen, polls cheap `/healthz` until ready, then
+  renders the cockpit and fetches `/status`. Surface a clear **error screen** if the sidecar
+  fails to come up (with the captured stderr tail).
+- **Shutdown**: on `window-all-closed` / `before-quit`, terminate the child sidecar cleanly
+  (SIGTERM → timeout → SIGKILL); the FastAPI `lifespan` already does `dal.clear_cache()`.
+- **Logs**: pipe sidecar stdout/stderr to a rotating log under the profile dir; expose a
+  "view logs" affordance later (ops view, not the product surface).
+- Packaging the Python runtime itself (PyInstaller / embedded venv) is a **later** concern.
+  The spike proves lifecycle + UI first against the local Python environment.
+
+---
+
+## 4. First endpoint (NOT the agent)
+
+Render **`GET /status`** verbatim — it already returns everything needed for a credible
+first screen and makes **zero** agent/metered calls: tools_registered (51), tool_categories,
+data_sources ticker counts, timestamp. Use **`GET /healthz`** only for sidecar readiness;
+`/status` touches DAL and is the dashboard payload, not a high-frequency liveness probe.
+Provider/SA/IBKR health tiles come next, reusing the existing `config`/`seeking_alpha`/`jobs`
+routers — still **no agent**.
+
+---
+
+## 5. First UI (dense workbench shell, no landing page)
+
+A dark, multi-panel **cockpit frame** — not a marketing/landing screen:
+
+```
+┌───────────────────────────────────────────────────────────────┐
+│ top status bar: sidecar ●ok · 51 tools · N price tickers · time │
+├──────────┬──────────────────────────────────────┬─────────────┤
+│ left nav │ main panel                            │ right detail│
+│ (sections│ (the "/status" health dashboard for   │ / agent     │
+│  stubs)  │  the spike: tool/category/data tiles) │ placeholder │
+└──────────┴──────────────────────────────────────┴─────────────┘
+```
+
+- Left nav + top status + main panel + right detail/agent placeholder — the lifecycle/
+  list-first surfaces (DESKTOP_APP_VISION_DRAFT §4/§8) come **after** the shell is proven.
+- The right pane is an **agent placeholder** in the spike (no wiring) — reserves the
+  "AI embedded in every page, not a chat tab" stance (vision §1/§3) without building it yet.
+
+---
+
+## 6. Smoke gate (what "spike done" means)
+
+1. `npm install` from repo root + `npm run build --workspaces` succeed.
+2. Python sidecar import/health OK (`python -c "from src.api.app import create_app; create_app()"`)
+   and `/healthz` returns OK when spawned on `127.0.0.1:<ephemeral>`.
+3. `npm run dev --workspace apps/arkscope-desktop` → Electron opens, waits on `/healthz`, renders the health
+   dashboard with the real 51-tool / ticker counts.
+4. Sidecar-down path shows the **error screen**, not a blank window.
+5. **Playwright screenshot** of the running shell captured for the record.
+
+Only when all 5 pass is the spike "done" and Electron becomes the v1 shell baseline.
+
+---
+
+## 7. Trailing doc/code polish (completed with this plan)
+
+Completed while adopting this plan, so scaffold starts with canon and comments aligned:
+- **ToolCatalog §4 "still open" item 4** now points only to the real desktop-phase follow-up:
+  explicit gated *follow Alpha Picks* action (`profile_state_write`).
+- **Replay resolver comments** in `src/agents/shared/bridge_tools.py` and
+  `src/agents/shared/replay.py` now say "live canonical registry tools" instead of a stale
+  hard-coded tool count.
+
+---
+
+## 8. Decisions locked before scaffold
+
+1. **Repo layout**: two packages — `apps/arkscope-web/` and `apps/arkscope-desktop/`.
+2. **JS package manager / workspace**: npm workspaces via a minimal root `package.json`.
+3. **Python packaging**: defer PyInstaller / embedded venv. Spike targets the local Python
+   environment and proves sidecar lifecycle first.
+4. **Port/security**: Electron-spawned sidecar binds `127.0.0.1` on an ephemeral port and
+   uses an optional per-run localhost token (`ARKSCOPE_API_TOKEN`). Existing no-token dev/test
+   flows remain supported.
+5. **Tauri comparison**: do **not** build in parallel. Revisit only if Electron exposes real
+   bundle-size, memory, or lifecycle problems.

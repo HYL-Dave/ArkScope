@@ -1,0 +1,106 @@
+# Phase A: Knowledge Graph Memory — Design Sketch
+
+> **Status**: Active v2 candidate / deferred. NOT v1 scope.
+> **Canonical product boundary**: [LOCAL_FIRST_RESEARCH_WORKBENCH_SPEC.md](./LOCAL_FIRST_RESEARCH_WORKBENCH_SPEC.md) §11.
+> **Priority**: P2.2 in [PROJECT_PRIORITY_MAP.md](./PROJECT_PRIORITY_MAP.md) — blocked on SA Comment Intel + Market News maturity as data sources.
+> **Origin**: extracted from `MAJOR_REFACTORING_PLAN.md` §Phase A during Group 3 consolidation (original in git history).
+> **Informed by**: archive/DAILY_STOCK_ANALYSIS_FIRST_PASS_NOTES.md (removed 2026-06-07, recoverable via git; see docs/design/archive/README.md), archive/DAILY_STOCK_ANALYSIS_SECOND_PASS_NOTES.md (removed 2026-06-07, recoverable via git; see docs/design/archive/README.md)
+
+---
+
+## Core Philosophy
+
+Not flat key-value memory — a **dynamically evolving network knowledge structure**:
+
+1. **Growth** — the graph expands with each news analysis, each query. New nodes and edges accumulate naturally.
+2. **Node importance** — frequently referenced entities and recurring causal patterns see their weights rise.
+3. **Hidden association discovery** — the most valuable part: two seemingly unrelated nodes (e.g. "oil price rise" and "a semiconductor company's revenue") can be connected through intermediate nodes (transport cost → supply chain → chip manufacturing) after multiple research sessions. **This is the essential difference between knowledge and information.**
+4. **Provenance** — every edge carries a confidence score and source reference (which article, which analysis produced it), enabling traceable verification.
+
+## Memory Stratification
+
+The knowledge graph is not the sole memory medium; it coexists with file-based and structured memory:
+
+- **Graph memory**: causal chains, competitive relationships, event propagation, cross-article hidden associations.
+- **File / structured memory**: operational preferences, workflow conventions, session summaries, user-specific processes.
+
+Not everything should be forced into the graph — doing so harms both governability and query precision.
+
+## Technical Design
+
+NetworkX-based dynamic graph, persisted as `data/knowledge_graph/graph.json`.
+
+```
+src/knowledge/
+  __init__.py
+  graph.py        — KnowledgeGraph (NetworkX, ~350 lines)
+  extractor.py    — LLM extraction pipeline (news → entities + relationships, ~200 lines)
+  query.py        — Query tools (causal_chain, related_events, sector_impact, ~150 lines)
+```
+
+## Node Types
+
+- `Company` — ticker, name, sector, importance_score
+- `Event` — type, date, description, source_hash
+- `Sector` — name, constituent_tickers
+- `Indicator` — name (VIX, 10Y yield, etc.)
+- `NewsArticle` — SHA256 dedup, source, date
+- `Claim` — assertions from community comments or research notes, pending verification (SA Comment Intelligence Stage 3 downstream)
+
+## Edge Types
+
+- `CAUSES` — event causation (event → event), with confidence 0.0-1.0
+- `AFFECTS` — event impact (event → company), with direction (positive/negative)
+- `CORRELATES` — correlation (company ↔ company), with correlation_strength
+- `BELONGS_TO` — membership (company → sector)
+- `COMPETES_WITH` — competition (company ↔ company)
+- `MENTIONS` — reference (news → company/event)
+- `INFERRED` — derived edge, with confidence score + reasoning
+
+## Evidence / Claim / Inference Contract
+
+To prevent community comments, summaries, or inferences from directly polluting the graph, a strict trust layering is required:
+
+- **Evidence**: raw news articles, SEC filings, comments, research notes. Immutable — can only be referenced, never rewritten.
+- **Claim**: verifiable assertions distilled from evidence. Can be verified, rejected, or marked stale.
+- **Inference**: higher-order associations derived from multiple claims/evidence. Must carry reasoning and confidence.
+
+## Claim Lifecycle
+
+- `observed` — just extracted, not yet organized
+- `triaged` — classified, but not yet verified
+- `verified` — supported by credible evidence
+- `rejected` — disproven or falsified
+- `stale` — once reasonable, but now outdated and subject to decay
+
+Only `verified` claims and inferences with provenance should appear in high-weight query results.
+
+## Dynamic Evolution
+
+```python
+class KnowledgeGraph:
+    def add_or_strengthen(self, source, target, edge_type, confidence, source_ref):
+        """Existing edge → strengthen confidence; new edge → create."""
+
+    def decay_stale_edges(self, max_age_days=90):
+        """Unreferenced edges gradually decay in confidence."""
+
+    def discover_paths(self, node_a, node_b, max_hops=4):
+        """Discover indirect paths between two nodes — hidden association discovery."""
+
+    def get_important_nodes(self, top_k=20):
+        """Rank by reference count, edge count, decay-adjusted importance."""
+```
+
+## New Agent Tools
+
+- `query_causal_chain(ticker)` — causal chain for a given company
+- `query_related_events(event_description)` — related events
+- `query_sector_impact(sector)` — sector-wide impact
+- `discover_hidden_links(node_a, node_b)` — hidden association discovery
+
+## Batch Extraction
+
+- `scripts/update_knowledge_graph.py` — incremental news processing, SHA hash dedup
+- LLM extracts entities and relationships with confidence scores
+- Visualization: `graph.html` (pyvis) or `graph.json` (frontend rendering)

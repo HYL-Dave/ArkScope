@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      width: 320px;
+      padding: 12px;
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: #333;
+    }
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+      color: #1a1a1a;
+    }
+    #status {
+      margin-bottom: 12px;
+      padding: 8px;
+      border-radius: 4px;
+      background: #f5f5f5;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    #status.success { background: #e8f5e9; color: #2e7d32; }
+    #status.partial { background: #fff3e0; color: #b45309; }
+    #status.error { background: #ffebee; color: #c62828; }
+    #status.empty { background: #f5f5f5; color: #666; }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:disabled {
+      background: #bdbdbd !important;
+      color: #174b72 !important;
+      cursor: not-allowed;
+    }
+    .btn-hint {
+      font-size: 10px;
+      color: #666;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    #progress {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #666;
+      display: none;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 8px 0 10px 0;
+      padding: 8px;
+      border-radius: 4px;
+      background: #f5f5f5;
+      font-size: 12px;
+      color: #444;
+    }
+    .toggle-row label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toggle-row small {
+      color: #666;
+      font-size: 11px;
+    }
+    .toggle-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    .toggle-row select {
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: white;
+      color: #444;
+      font-size: 12px;
+      padding: 4px 6px;
+    }
+    #reconciliationSection {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #ddd;
+    }
+    .reconciliation-heading {
+      margin-bottom: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #222;
+      cursor: pointer;
+    }
+    #reconciliationError,
+    .reconciliation-action-error {
+      margin: 6px 0;
+      color: #c62828;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .reconciliation-summary,
+    .reconciliation-event-meta,
+    .reconciliation-event-reason,
+    .reconciliation-candidate-details,
+    .reconciliation-evidence,
+    .reconciliation-candidate-reason,
+    .reconciliation-no-candidate {
+      color: #666;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .reconciliation-event {
+      padding: 8px 0;
+      border-bottom: 1px solid #e5e5e5;
+    }
+    .reconciliation-event-title {
+      font-weight: 600;
+      color: #333;
+    }
+    .reconciliation-candidate {
+      margin-top: 7px;
+      padding-left: 8px;
+      border-left: 2px solid #d7d7d7;
+      min-width: 0;
+    }
+    .reconciliation-candidate-title {
+      display: block;
+      color: #1565c0;
+      font-size: 12px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .reconciliation-candidate-details,
+    .reconciliation-candidate-actions,
+    .reconciliation-confirm-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 5px;
+    }
+    .reconciliation-content-state {
+      font-weight: 600;
+      color: #444;
+    }
+    .reconciliation-candidate-actions button,
+    .reconciliation-confirm-actions button,
+    #manualBtn {
+      flex: 0 1 auto;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+    .reconciliation-use,
+    .reconciliation-confirm {
+      background: #1976d2;
+      color: white;
+    }
+    .reconciliation-reject,
+    .reconciliation-cancel {
+      background: #666;
+      color: white;
+    }
+    .reconciliation-confirmation {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid #f0b36a;
+    }
+    .reconciliation-warning {
+      color: #b45309;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    #manualAdvanced {
+      margin-top: 10px;
+      color: #555;
+      font-size: 11px;
+    }
+    #manualAdvanced summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: #444;
+    }
+    #manualAdvanced label {
+      display: block;
+      margin: 7px 0 4px;
+      line-height: 1.4;
+    }
+    #manualInput {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      resize: vertical;
+      font-family: monospace;
+      font-size: 11px;
+    }
+    #manualBtn {
+      margin-top: 6px;
+      background: #315f7d;
+      color: white;
+    }
+    body {
+      width: 360px;
+      /* Firefox first measures action popups in a narrow initial viewport. */
+      min-width: 320px;
+      max-width: 100vw;
+      margin: 0;
+      color: #252525;
+      background: #fff;
+    }
+    h2 {
+      margin-bottom: 4px;
+      font-size: 16px;
+    }
+    h3 {
+      margin: 12px 0 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0;
+      text-transform: uppercase;
+      color: #666;
+    }
+    #status,
+    #saAcquisitionLive,
+    #refreshAttemptStatus,
+    #marketNewsStatus,
+    #lastRunStatus,
+    #companyCaptureStatus,
+    #commentRepairStatus,
+    #marketNewsRecoveryStatus {
+      box-sizing: border-box;
+      margin: 6px 0;
+      padding: 7px 8px;
+      border-left: 3px solid #c7c7c7;
+      background: #f6f6f6;
+      font-size: 11px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    #marketNewsStatus.success,
+    #lastRunStatus.success,
+    #companyCaptureStatus.success,
+    #marketNewsRecoveryStatus.success { border-left-color: #2e7d32; }
+    #marketNewsStatus.partial,
+    #saAcquisitionLive.partial,
+    #refreshAttemptStatus.partial,
+    #lastRunStatus.partial,
+    #marketNewsRecoveryStatus.partial { border-left-color: #ef6c00; }
+    #marketNewsStatus.error,
+    #refreshAttemptStatus.error,
+    #lastRunStatus.error,
+    #companyCaptureStatus.error,
+    #marketNewsRecoveryStatus.error { border-left-color: #c62828; }
+    .action-group {
+      border-top: 1px solid #e4e4e4;
+      padding-top: 2px;
+    }
+    .action-control {
+      margin-bottom: 6px;
+    }
+    .action-button {
+      width: 100%;
+      min-height: 36px;
+      padding: 8px 10px;
+      border: 1px solid #7b93ab;
+      border-radius: 4px;
+      background: #fff;
+      color: #174b72;
+      font-weight: 600;
+      text-align: left;
+      line-height: 1.25;
+    }
+    .action-button:hover:not(:disabled),
+    .action-button:focus-visible {
+      border-color: #1976d2;
+      background: #eef6fc;
+      outline: none;
+    }
+    .action-description {
+      display: none;
+      margin: 4px 2px 2px;
+      color: #606060;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .action-control:hover .action-description,
+    .action-control:focus-within .action-description {
+      display: block;
+    }
+    .section-note {
+      margin: 4px 0 8px;
+      color: #666;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    #actionHelp,
+    #marketNewsRecoveryAdvanced {
+      margin-top: 10px;
+      color: #555;
+      font-size: 11px;
+    }
+    #actionHelp summary,
+    #marketNewsRecoveryAdvanced summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: #333;
+    }
+    .action-scope-table {
+      width: 100%;
+      margin-top: 7px;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 10px;
+      line-height: 1.35;
+    }
+    .action-scope-table th,
+    .action-scope-table td {
+      padding: 5px 4px;
+      border: 1px solid #ddd;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    .action-scope-table th {
+      background: #f4f4f4;
+      text-align: left;
+    }
+    .action-scope-table th:first-child,
+    .action-scope-table td:first-child { width: 18%; }
+    .recovery-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .recovery-actions button,
+    #retryRecordedFailuresBtn {
+      flex: 0 1 auto;
+      min-height: 32px;
+      padding: 7px 9px;
+      border-radius: 4px;
+      background: #315f7d;
+      color: white;
+      font-size: 11px;
+    }
+    #reviewRecoveryScopeBtn {
+      flex: 0 1 auto;
+      min-height: 32px;
+      padding: 7px 9px;
+      border: 1px solid #7b93ab;
+      border-radius: 4px;
+      background: #fff;
+      color: #174b72;
+      font-size: 11px;
+    }
+    .recovery-confirmation {
+      margin-top: 8px;
+      padding: 8px;
+      border: 1px solid #e2b36f;
+      background: #fff8e8;
+      color: #6c490b;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    [hidden] { display: none !important; }
+    #companyRefreshOptions { margin: 8px 0; font-size: 12px; }
+    .body-recovery-list summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+    .body-recovery-list ol { max-height: 240px; overflow: auto; overflow-wrap: anywhere; padding-right: 8px; }
+    .body-recovery-list li { margin-bottom: 6px; }
+    #bodyRecoveryExclusions { overflow-wrap: anywhere; }
+    #companyRefreshOptions summary { cursor: pointer; font-weight: 600; }
+    #companyRefreshForm { display: grid; gap: 8px; margin-top: 8px; }
+    #companyRefreshForm fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    #companyRefreshForm legend { margin-bottom: 4px; color: #555; }
+    #companyRefreshForm input[type="text"] { box-sizing: border-box; width: 100%; padding: 6px; }
+    #companyRefreshForm input[type="number"] { width: 76px; padding: 4px; box-sizing: border-box; }
+    .company-periods, .company-budget { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .company-periods label, .company-budget label { display: grid; gap: 4px; }
+    #companyAdvanced > label { display: block; margin-top: 8px; }
+    #companyScopePreview { padding: 8px 0; border-top: 1px solid #d1d7dc; border-bottom: 1px solid #d1d7dc; line-height: 1.5; }
+    #companyCollectorSelect { background: #215e89; color: white; }
+    #companyAdvanced { padding-top: 4px; }
+    #companyAdvanced > * { margin-bottom: 8px; }
+    #saAcquisitionWarning { color: #8d2633; border-left: 3px solid #b22f43; padding: 8px; margin: 8px 0; font-size: 12px; line-height: 1.5; }
+    #companyEnvironment, #companyRequirements { font-size: 11px; line-height: 1.5; margin: 6px 0; color: #555; }
+    #companyRefreshStatus { max-height: 220px; overflow: auto; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
+    #companyRefreshStatus p { margin: 6px 0; }
+    #companyRefreshStatus pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: inherit; }
+    #companyCollectorStatus, #companyRefreshTargets { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+    #companyRefreshTargets details { max-height: 120px; overflow: auto; }
+    #companyRefreshTargetMode { width: 100%; padding: 6px; box-sizing: border-box; }
+    #commentRepairStatus { white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <h2>SA Alpha Picks</h2>
+  <div id="saAcquisitionLive" role="status" aria-live="polite">Checking acquisition status...</div>
+  <button id="saUpgradeResume" class="action-button" type="button" hidden>Resume after upgrade check</button>
+  <button class="action-button" id="saAcquisitionReviewRecovery" type="button" hidden>Review stopped capture</button>
+  <div id="saAcquisitionWarning" role="alert" hidden></div>
+  <button class="action-button" id="saAcquisitionResume" type="button" hidden>Resume after sign-in / access check</button>
+  <div id="refreshAttemptStatus" role="status" aria-live="polite" hidden></div>
+  <div id="status" class="empty" role="status">No data yet. Click a button below.</div>
+  <div id="marketNewsStatus" class="empty" role="status">Market News: not synced yet.</div>
+  <div id="lastRunStatus" class="empty" role="status">No audited extension run yet.</div>
+
+  <section class="action-group" data-action-group="company-financials">
+    <h3>Company Research</h3>
+    <button id="companyCaptureBtn" class="action-button" type="button"
+      title="Capture financials, valuation, peers or annual estimates/revisions from the current page; scrolls to load tables">Capture Company Data</button>
+    <div id="companyCaptureStatus" role="status">No company data captured.</div>
+    <details id="companyRefreshOptions" open>
+      <summary>Financial statement updates</summary>
+      <div id="companyEnvironment"></div>
+      <div id="companyRequirements">Company financials: SA Premium. Alpha Picks: separate subscription. Sign-in does not confirm subscription access.</div>
+      <div id="companyCollectorStatus" role="status"></div>
+      <form id="companyRefreshForm">
+        <label>Targets <select id="companyRefreshTargetMode">
+          <option value="manual">Selected tickers</option>
+          <option value="watchlist" selected>All App watchlist targets</option>
+        </select></label>
+        <label>Tickers <input id="companyRefreshTickers" type="text" placeholder="AMD, AAPL" required autocomplete="off"></label>
+        <fieldset><legend>Statements (USD)</legend>
+          <label><input type="checkbox" name="companyRefreshStatement" value="income_statement" checked>Income</label>
+          <label><input type="checkbox" name="companyRefreshStatement" value="balance_sheet">Balance</label>
+          <label><input type="checkbox" name="companyRefreshStatement" value="cash_flow_statement">Cash flow</label>
+        </fieldset>
+        <fieldset><legend>Periods</legend>
+          <label><input type="checkbox" name="companyRefreshView" value="annual" checked>Annual</label>
+          <label><input type="checkbox" name="companyRefreshView" value="quarterly">Quarterly</label>
+        </fieldset>
+        <div class="company-periods">
+          <label>Annual + TTM check (days)<input id="companyRefreshDays" type="number" min="1" max="365" step="1" value="7" required></label>
+          <label>Quarterly check (days)<input id="companyRefreshQuarterlyDays" type="number" min="1" max="365" step="1" value="7" required></label>
+        </div>
+        <label><input id="companyRefreshEnabled" type="checkbox">Scheduled financial updates</label>
+        <div id="companyScopePreview" role="status"></div>
+        <details id="companyAdvanced">
+          <summary>Acquisition limits and recovery</summary>
+          <label>Financial gap (seconds) <input id="companyFinancialGap" type="number" min="0.001" max="2147483" step="any" value="60" list="companyGapChoices"></label>
+          <datalist id="companyGapChoices"><option value="15"><option value="30"><option value="60"></datalist>
+          <label><input id="companyBudgetEnabled" type="checkbox">Limit pages per hour / day</label>
+          <div class="company-budget" id="companyPageBudget">
+            <label>Total pages / hour<input type="number" name="hour_limit" min="1" step="1"></label>
+            <label>Total pages / day<input type="number" name="day_limit" min="1" step="1"></label>
+            <label>Routine reserve / hour<input type="number" name="hour_reserve" min="0" step="1"></label>
+            <label>Routine reserve / day<input type="number" name="day_reserve" min="0" step="1"></label>
+          </div>
+          <div id="companyRoutineIntent"></div>
+          <label><input id="companyActivationConfirmed" type="checkbox">Other automated installations stopped or updated; use these acquisition settings.</label>
+          <label><input id="companyRecoveryConfirmed" type="checkbox">Previous capture stopped; its acquisition tabs are closed.</label>
+          <button class="action-button" id="companyCollectorRecover" type="button" hidden>Recover stopped capture</button>
+          <label><input id="companyForceConfirmed" type="checkbox">Recheck all selected scopes, including reusable data.</label>
+          <button class="action-button" id="companyRefreshForce" type="button">Force refresh</button>
+        </details>
+        <button class="action-button" id="companyCollectorSelect" type="button">Use these settings here</button>
+        <div class="btn-row">
+          <button class="action-button" type="submit">Save only</button>
+          <button class="action-button" id="companyRefreshNow" type="button">Update missing / due</button>
+          <button class="action-button" id="companyRefreshCancel" type="button" hidden>Cancel queued update</button>
+        </div>
+        <button class="action-button" id="companyReloadSettings" type="button" hidden>Reload changed settings</button>
+      </form>
+      <div id="companyRefreshTargets"></div>
+      <div id="companyRefreshStatus" role="status"></div>
+    </details>
+  </section>
+
+  <section class="action-group" data-action-group="alpha-picks">
+    <h3>Alpha Picks</h3>
+    <div class="action-control">
+      <button id="quickBtn" class="action-button" type="button" data-action-id="quick"></button>
+      <p id="action-description-quick" class="action-description"></p>
+    </div>
+    <div class="action-control">
+      <button id="fullBtn" class="action-button" type="button" data-action-id="full"></button>
+      <p id="action-description-full" class="action-description"></p>
+    </div>
+    <div class="action-control">
+      <button id="backfillBtn" class="action-button" type="button" data-action-id="backfill"></button>
+      <p id="action-description-backfill" class="action-description"></p>
+    </div>
+    <div class="toggle-row">
+      <label for="alphaPicksAutoSyncToggle">
+        <span>Auto-sync Alpha Picks</span>
+        <small>Runs quick refresh on the selected interval when enabled</small>
+      </label>
+      <div class="toggle-controls">
+        <select id="alphaPicksAutoSyncInterval">
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+          <option value="60">60 min</option>
+        </select>
+        <input id="alphaPicksAutoSyncToggle" type="checkbox">
+      </div>
+    </div>
+  </section>
+
+  <section class="action-group" aria-labelledby="commentRepairHeading">
+    <h3 id="commentRepairHeading">Comment repair</h3>
+    <div id="commentRepairStatus" role="status" aria-live="polite">Comment repair unavailable.</div>
+    <button id="commentRepairNextBtn" class="action-button" type="button" disabled>Repair Next</button>
+  </section>
+
+  <section class="action-group" aria-labelledby="bodyRecoveryHeading">
+    <h3 id="bodyRecoveryHeading">Article body repair</h3>
+    <div id="bodyRecoveryPreview" role="status">No preview.</div>
+    <p id="bodyRecoveryExclusions" hidden></p>
+    <details id="bodyRecoveryTargetsDisclosure" class="body-recovery-list" hidden>
+      <summary>Selected targets</summary>
+      <ol id="bodyRecoveryTargets"></ol>
+    </details>
+    <div class="recovery-actions">
+      <button id="bodyRecoveryPreviewBtn" type="button">Preview body repair</button>
+      <button id="bodyRecoveryStartBtn" type="button" disabled>Start repair</button>
+      <button id="bodyRecoveryCancelBtn" type="button" disabled>Cancel job</button>
+      <button id="bodyRecoveryResumeBtn" type="button" hidden>Resume</button>
+    </div>
+    <progress id="bodyRecoveryProgress" value="0" max="1" aria-label="Articles processed" style="width: 100%;" hidden></progress>
+    <div id="bodyRecoveryTiming" role="status" style="overflow-wrap: anywhere;" hidden></div>
+    <div id="bodyRecoveryResult" role="status" style="overflow-wrap: anywhere;">No attempts.</div>
+    <details id="bodyRecoveryResultsDisclosure" class="body-recovery-list" hidden>
+      <summary>Article results</summary>
+      <ol id="bodyRecoveryResults"></ol>
+    </details>
+    <div id="bodyRecoveryPages" class="recovery-actions" hidden>
+      <button id="bodyRecoveryPreviousBtn" type="button" title="Previous articles" aria-label="Previous articles">&larr;</button>
+      <span id="bodyRecoveryPageNumber"></span>
+      <button id="bodyRecoveryNextBtn" type="button" title="Next articles" aria-label="Next articles">&rarr;</button>
+    </div>
+  </section>
+
+  <section class="action-group" data-action-group="market-news">
+    <h3>Market News</h3>
+    <div class="action-control">
+      <button id="marketNewsBtn" class="action-button" type="button" data-action-id="market-news"></button>
+      <p id="action-description-market-news" class="action-description"></p>
+    </div>
+    <div class="action-control">
+      <button id="marketNewsCatchupBtn" class="action-button" type="button" data-action-id="market-news-catchup"></button>
+      <p id="action-description-market-news-catchup" class="action-description"></p>
+    </div>
+    <div class="toggle-row">
+      <label for="marketNewsAutoSyncToggle">
+        <span>Auto-sync Market News</span>
+        <small>Auto uses observed ET publish-density windows, not a fixed market-hours rule</small>
+      </label>
+      <div class="toggle-controls">
+        <select id="marketNewsAutoSyncInterval">
+          <option value="auto">Auto</option>
+          <option value="5">5 min</option>
+          <option value="15">15 min</option>
+          <option value="60">60 min</option>
+        </select>
+        <input id="marketNewsAutoSyncToggle" type="checkbox">
+      </div>
+    </div>
+    <div id="marketNewsAutoSyncResolved" class="btn-hint" style="margin-top: -4px; margin-bottom: 8px;"></div>
+  </section>
+
+  <details id="actionHelp">
+    <summary>What these actions do</summary>
+    <table class="action-scope-table">
+      <thead>
+        <tr><th>Action</th><th>Scope</th><th>Use when</th><th>Does not guarantee</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p class="section-note">Scans may activate and scroll Seeking Alpha tabs. Avoid switching tabs in this browser during a run; background-tab capture completeness is not guaranteed.</p>
+  </details>
+
+  <section aria-labelledby="marketNewsRecoveryHeading">
+    <h3 id="marketNewsRecoveryHeading">Market News recovery</h3>
+    <div id="marketNewsRecoveryStatus" class="empty" role="status">Checking recorded repair state...</div>
+    <button id="reviewRecoveryScopeBtn" type="button" hidden>Review recovery scope</button>
+    <button id="retryRecordedFailuresBtn" type="button" hidden>Retry Recorded Failures</button>
+    <details id="marketNewsRecoveryAdvanced">
+      <summary>Advanced recovery tools</summary>
+      <p class="section-note">Use incident recovery only after a gap longer than the routine 24-hour catch-up window.</p>
+      <p id="marketNewsRecoveryPreview" class="section-note">No incident-recovery scope is currently available.</p>
+      <div class="recovery-actions">
+        <button id="incidentRecoveryBtn" type="button">Recover Missed News</button>
+        <button id="resumeRecoveryBtn" type="button" hidden>Resume Active Repair</button>
+        <button id="cancelRecoveryBtn" type="button" hidden>Cancel Active Repair</button>
+      </div>
+      <div id="recoveryConfirmation" class="recovery-confirmation" hidden></div>
+    </details>
+  </section>
+  <div id="progress"></div>
+  <details id="reconciliationSection">
+    <summary class="reconciliation-heading">Article link review (advanced, optional)</summary>
+    <div id="reconciliationError" hidden></div>
+    <div id="reconciliationQueue">Loading events to review...</div>
+    <div id="manualConfirmation"></div>
+    <details id="manualAdvanced">
+      <summary>Advanced: specify article URLs</summary>
+      <label for="manualInput">One per line: TICKER ROLE DATE ARTICLE_URL</label>
+      <textarea id="manualInput" rows="3"></textarea>
+      <button id="manualBtn">Fetch and review</button>
+    </details>
+  </details>
+  <script src="popup_action_catalog.js"></script>
+  <script src="reconciliation_ui.js"></script>
+  <script src="popup_company_refresh.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "version": 5,
+  "subject": "Tavren",
+  "value": 82731,
+  "metric": "Units shipped",
+  "metric_roots": ["ship", "unit"],
+  "negation_words": ["not", "no", "never", "none", "without", "neither", "nor"],
+  "rules": [
+    "Run the unchanged production dossier validator first.",
+    "Require an assertion with exactly one named-subject reference to the subject, case insensitive, and the subject as a whole word in its text.",
+    "Require the exact independent numeric token with or without a thousands comma. Consume numeric signs and all comma/decimal continuations; do not accept a matching substring of another number.",
+    "Require a case-insensitive word prefix from metric_roots in the claim. Reject whole-word negation_words or n't contractions (straight or curly apostrophe) in any sentence or semicolon-delimited clause containing an accepted numeric token, even without a metric_roots word prefix in that segment.",
+    "Split at periods, question marks, exclamation marks, or ASCII/fullwidth semicolons, except periods before digits. Decimal continuations and thousands commas are not boundaries.",
+    "Require a citation whose frozen image blob and decoded pixel hashes both match.",
+    "Reject a response containing another assertion about the subject with a metric root and a different numeric token. Check all other assertions, regardless of their order, negation or citation, before granting pixels. The supported assertion is not its own other claim.",
+    "Record pixel pass/fail separately from formal validity. A formally valid dossier always remains available to B; failed pixels never grant a capability receipt or trigger response repair.",
+    "This probe only checks image reading ability; it is not a general semantic or model-quality certification.",
+    "Known limitation: negation in a different sentence or semicolon-delimited clause refuting the number is not caught when that segment does not contain an accepted numeric token."
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "body": "📊 [The insurer](<https://example.test/source>) rose ([ALL](<https://example.test/source>)).\n\n[![first](<https://cdn.example.test/q.png?x=A%2FB#v>)](<https://example.test/source>)\n\nRead **[the report](<https://example.test/source>)**.\n\n[Image reference unavailable: missing chart]\n\nSee https://example.test/public for context.\n\n![second](<https://cdn.example.test/q.png?x=A%2FB#v>)\n\nDone.",
+  "passages": [
+    "📊 The insurer rose (ALL).",
+    "Read **the report**.",
+    "See https://example.test/public for context.",
+    "Done."
+  ],
+  "translations": [
+    "保險公司上漲（ALL）。",
+    "閱讀報告。",
+    "參閱公開網址。",
+    "完。"
+  ],
+  "result": {
+    "text": "保險公司上漲（ALL）。\n\n![]()\n\n閱讀報告。\n\n![]()\n\n參閱公開網址。\n\n![]()\n\n完。",
+    "image_positions": [
+      [
+        14,
+        95
+      ],
+      [
+        28,
+        236
+      ],
+      [
+        44,
+        328
+      ]
+    ]
+  }
+}

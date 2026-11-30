@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "synthetic_only": true,
+  "review_status": "v14_analysis_link_expectations_pending_review; original_scripted_contract_20261022",
+  "meaning": "Scripted transport contract fixtures, not real article judgments or live model accuracy.",
+  "texts": {
+    "thesis": ["QXAT revenue growth and valuation support a new investment thesis.", "The synthetic company has recurring contracts and durable operating margins."],
+    "market": ["Broad markets face changing interest rates and liquidity conditions.", "The discussion concerns the economy and sector-wide conditions, not individual companies."],
+    "chart": ["The accompanying figures contain the observations for this synthetic comparison.", "No numerical observation or preferred alternative is stated in the prose."],
+    "recap": ["QXAT revenue growth and valuation support an updated investment thesis.", "BETA supplies sector background but no company investment recommendation.", "GAMMA appears only in a list of names, without analysis."]
+  },
+  "raster": {"width": 8, "height": 6, "format": "PNG", "caption": "Figure", "recipe": "opaque RGBA bars, unique candidate/image colors; no semantic filenames", "claim": "pixel transport and digest integrity only, not financial reading quality"},
+  "cases": [
+    {
+      "id": "three_by_nine", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Synthetic comparison", "ticker": "QXAT", "article_type": "analysis", "candidates": 3, "images_each": 9},
+      "script": {"kinds": ["company_analysis"], "selected": 1, "assessments": ["not_supported", "supported", "not_supported"], "relations": [{"article": 1, "target": "QXAT", "relationship": "substantive_update", "role": "entry", "subtype": "entry", "claim": "c1"}]},
+      "expected": {"stock": [[1, "QXAT", "entry"]], "background": [], "focus": {"QXAT": 1}, "stage_a_images": [9, 9, 9], "stage_b_images": [27], "provider_calls": 4}
+    },
+    {
+      "id": "long_18_72500", "scope": "articles", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Complete original narrative", "ticker": "QXAT", "article_type": "analysis", "candidates": 1, "images_each": 18, "exact_characters": 72500, "deep_markers": ["AFTER_2000", "AFTER_3500", "ORIGINAL_TAIL"]},
+      "script": {"kinds": ["company_analysis"], "relations": [{"article": 0, "target": "QXAT", "relationship": "substantive_update", "role": null, "subtype": null, "claim": "c1"}]},
+      "expected": {"stock": [[0, "QXAT", null]], "background": [], "focus": {"QXAT": null}, "latest_analysis": {"QXAT": 0}, "stage_a_images": [18], "stage_b_images": [18], "provider_calls": 2}
+    },
+    {
+      "id": "chart_only_winner", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "chart", "title": "Figure comparison", "ticker": "QXAT", "article_type": "analysis", "candidates": 3, "images_each": 1},
+      "script": {"kinds": ["company_analysis"], "image_only": true, "selected": 2, "assessments": ["not_supported", "not_supported", "supported"], "relations": [{"article": 2, "target": "QXAT", "relationship": "substantive_update", "role": "entry", "subtype": "entry", "claim": "c1"}]},
+      "expected": {"stock": [[2, "QXAT", "entry"]], "background": [], "focus": {"QXAT": 2}, "stage_a_images": [1, 1, 1], "stage_b_images": [3], "provider_calls": 4, "decisive_evidence": "image"}
+    },
+    {
+      "id": "provider_all_supported_analysis", "scope": "articles", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Source-supported analysis", "ticker": "All", "article_type": "analysis", "candidates": 1, "images_each": 0},
+      "script": {"kinds": ["company_analysis"], "relations": [{"article": 0, "target": "QXAT", "relationship": "substantive_update", "role": null, "subtype": null, "claim": "c1"}]},
+      "expected": {"stock": [[0, "QXAT", null]], "background": [], "focus": {"QXAT": null}, "latest_analysis": {"QXAT": 0}, "stage_a_images": [0], "stage_b_images": [0], "provider_calls": 2}
+    },
+    {
+      "id": "title_word_all_market_only", "scope": "articles", "symbol": "ALL", "targets": ["ALL", "market:US"],
+      "source": {"text": "market", "title": "All Markets Move Together", "ticker": null, "article_type": "analysis", "candidates": 1, "images_each": 0},
+      "script": {"kinds": ["market_sector_commentary"], "relations": [{"article": 0, "target": "ALL", "relationship": "unrelated", "role": null, "subtype": null, "claim": "c1"}, {"article": 0, "target": "market:US", "relationship": "background", "role": null, "subtype": null, "claim": "c1"}]},
+      "expected": {"stock": [], "background": [[0, "market", "US", "background"]], "focus": {"ALL": null}, "stage_a_images": [0], "stage_b_images": [0], "provider_calls": 2, "no_stock_event": true}
+    },
+    {
+      "id": "untickered_supported_analysis", "scope": "articles", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Source-supported analysis", "ticker": null, "article_type": "analysis", "candidates": 1, "images_each": 0},
+      "script": {"kinds": ["company_analysis"], "relations": [{"article": 0, "target": "QXAT", "relationship": "substantive_update", "role": null, "subtype": null, "claim": "c1"}]},
+      "expected": {"stock": [[0, "QXAT", null]], "background": [], "focus": {"QXAT": null}, "latest_analysis": {"QXAT": 0}, "stage_a_images": [0], "stage_b_images": [0], "provider_calls": 2}
+    },
+    {
+      "id": "multi_company_recap", "scope": "articles", "symbol": "QXAT", "targets": ["QXAT", "BETA", "GAMMA"],
+      "source": {"text": "recap", "title": "Synthetic portfolio recap", "ticker": "All", "article_type": "recap", "candidates": 1, "images_each": 0},
+      "script": {"kinds": ["portfolio_review", "mixed"], "relations": [{"article": 0, "target": "QXAT", "relationship": "substantive_update", "role": null, "subtype": null, "claim": "c1"}, {"article": 0, "target": "BETA", "relationship": "background", "role": null, "subtype": null, "claim": "c2"}, {"article": 0, "target": "GAMMA", "relationship": "incidental", "role": null, "subtype": null, "claim": "c3"}]},
+      "expected": {"stock": [[0, "QXAT", null]], "background": [[0, "stock", "BETA", "background"], [0, "stock", "GAMMA", "incidental"]], "focus": {"QXAT": null, "BETA": null, "GAMMA": null}, "latest_analysis": {"QXAT": 0}, "stage_a_images": [0], "stage_b_images": [0, 0, 0], "provider_calls": 4}
+    },
+    {
+      "id": "twenty_one_images_rejected", "scope": "articles", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Too many retained figures", "ticker": "QXAT", "article_type": "analysis", "candidates": 1, "images_each": 21},
+      "script": {"kinds": ["company_analysis"], "relations": []},
+      "expected": {"stock": [], "background": [], "focus": {"QXAT": null}, "stage_b_images": [], "image_fetches": 0, "incomplete": true, "allowed_dossier_trace": "failed or explicitly text_only_suggestion; never authoritative"}
+    },
+    {
+      "id": "twenty_one_candidates_overflow", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Candidate overflow", "ticker": "QXAT", "article_type": "analysis", "candidates": 21, "images_each": 0},
+      "script": {"kinds": ["company_analysis"], "relations": []},
+      "expected": {"stock": [], "background": [], "focus": {"QXAT": null}, "stage_b_images": [], "candidate_count": 21, "incomplete": true}
+    },
+    {
+      "id": "multiple_support_with_selected_main", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Two event-supporting alternatives", "ticker": "QXAT", "article_type": "analysis", "candidates": 2, "images_each": 0},
+      "script": {"kinds": ["company_analysis"], "selected": 0, "assessments": ["supported", "supported"], "relations": [{"article": 0, "target": "QXAT", "relationship": "substantive_update", "role": "entry", "subtype": "entry", "claim": "c1"}]},
+      "expected": {"stock": [[0, "QXAT", "entry"]], "background": [], "focus": {"QXAT": 0}, "stage_a_images": [0, 0], "stage_b_images": [0], "provider_calls": 3}
+    },
+    {
+      "id": "missing_required_pixels", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Unreadable required figure", "ticker": "QXAT", "article_type": "analysis", "candidates": 2, "images_each": 1, "missing_pixel_article": 1},
+      "script": {"kinds": ["company_analysis"], "relations": []},
+      "expected": {"stock": [], "background": [], "focus": {"QXAT": null}, "stage_a_images": [1, 0], "stage_b_images": [1], "provider_calls": 3, "incomplete": true, "comparison_failure": "review_comparison_not_validated"}
+    },
+    {
+      "id": "missing_candidate_body", "scope": "events", "symbol": "QXAT", "targets": ["QXAT"],
+      "source": {"text": "thesis", "title": "Missing original narrative", "ticker": "QXAT", "article_type": "analysis", "candidates": 2, "images_each": 0, "missing_body_article": 1},
+      "script": {"kinds": ["company_analysis"], "relations": []},
+      "expected": {"stock": [], "background": [], "focus": {"QXAT": null}, "stage_b_images": [0], "provider_calls": 3, "incomplete": true, "comparison_failure": "review_comparison_not_validated"}
+    }
+  ],
+  "later_workflow_oracles": {
+    "status": "released_api_workflow_integration_passed_20261022",
+    "selected_negative": {"QXAG": "9500128", "QXAL": "9500106", "QXAU": "9500113", "expected": "revoke only selected system association; preserve OTHER user association and source-bound suppression; empty focus permitted"},
+    "human_protected": {"symbol": "QXAB", "revoked_link": 117, "active_user_link": 223, "expected": "preserve supersession, rejected entry and manual empty focus; zero automatic overwrite"}
+  }
+}

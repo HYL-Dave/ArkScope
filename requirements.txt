@@ -1,0 +1,41 @@
+openai==3.50.0
+packaging>=26.3  # Parse SDK versions; newer versions are assessed, not rejected by equality.
+# Shared numerical stack pinned while resolving the Coverage v2 dependency set
+numpy==1.26.4
+pandas==2.3.1
+# Coverage v2 calendar solution
+exchange-calendars==4.13.2
+pyluach==2.3.0
+toolz==1.1.0
+tzdata==2025.2
+korean-lunar-calendar==0.4.0
+python-dateutil==2.9.0.post0
+pytz==2025.2
+six==1.17.0
+scipy==1.15.3
+requests==2.32.4
+
+# DAL + Tools layer
+pydantic==2.12.5
+pyyaml==6.0.2
+jsonschema==4.25.0
+defusedxml==0.7.1  # Public filing XML: prohibit DTDs, entities and external resources.
+markdown-it-py==3.0.0  # Separate captured prose from Markdown reference destinations.
+Pillow==11.3.0  # Task 4 bounded local raster decoder; version/codec drift fails closed.
+
+# HTTP API
+fastapi==0.142.2
+starlette==1.7.0
+uvicorn[standard]==0.35.0
+httpx==0.28.1
+PyJWT[crypto]==2.15.1  # Verify official ChatGPT ID tokens against published JWKS.
+
+# Agent SDKs (optional - install for POST /query endpoint)
+openai-agents==0.24.0
+openai-codex==0.167.2  # Reproducible tested baseline, not the runtime eligibility ceiling.
+anthropic==2.8.0
+claude-agent-sdk==0.2.181  # Tested with bundled CLI 2.1.323; later runtimes warn pending verification.
+
+
+# Web Search (Phase 10)
+playwright==1.58.0

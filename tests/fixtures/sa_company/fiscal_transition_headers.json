@@ -1,0 +1,113 @@
+{
+  "source": "Header labels from retained SA financial observations, read-only 2026-10-02; not fiscal duration evidence.",
+  "observations": [
+    {
+      "labels": [
+        "Last Report",
+        "Jan 2026",
+        "Jan 2025",
+        "Jan 2024",
+        "Jan 2023",
+        "Jan 2022",
+        "Jan 2021",
+        "Jan 2020",
+        "Jan 2019",
+        "Jan 2018",
+        "Jul 2017"
+      ],
+      "observation_id": "a19623eea8999765710ff51c460fa6d76c06a1c9ef909aa7ec09cfbb73aa5d0e",
+      "statement": "balance_sheet",
+      "ticker": "DY"
+    },
+    {
+      "labels": [
+        "TTM",
+        "Jan 2026",
+        "Jan 2025",
+        "Jan 2024",
+        "Jan 2023",
+        "Jan 2022",
+        "Jan 2021",
+        "Jan 2020",
+        "Jan 2019",
+        "Jan 2018",
+        "Jul 2017"
+      ],
+      "observation_id": "0372e27f82ac057cd3f5274f5e1372b02ca3aa452751a9ba15a646630319e45c",
+      "statement": "cash_flow_statement",
+      "ticker": "DY"
+    },
+    {
+      "labels": [
+        "TTM",
+        "Jan 2026",
+        "Jan 2025",
+        "Jan 2024",
+        "Jan 2023",
+        "Jan 2022",
+        "Jan 2021",
+        "Jan 2020",
+        "Jan 2019",
+        "Jan 2018",
+        "Jul 2017"
+      ],
+      "observation_id": "4b101dde76dbf83a44651abac14c266d602bb1172dc7318a56378d49bfd6fea5",
+      "statement": "income_statement",
+      "ticker": "DY"
+    },
+    {
+      "labels": [
+        "Last Report",
+        "Mar 2026",
+        "Mar 2025",
+        "Mar 2024",
+        "Mar 2023",
+        "Mar 2022",
+        "Mar 2021",
+        "Mar 2020",
+        "Mar 2019",
+        "Dec 2018",
+        "Dec 2017"
+      ],
+      "observation_id": "dbbe620c1d50c8c45af5641b99d4aa632703fe7f826fe85c1d82675b1589cbee",
+      "statement": "balance_sheet",
+      "ticker": "ELF"
+    },
+    {
+      "labels": [
+        "TTM",
+        "Mar 2026",
+        "Mar 2025",
+        "Mar 2024",
+        "Mar 2023",
+        "Mar 2022",
+        "Mar 2021",
+        "Mar 2020",
+        "Mar 2019",
+        "Dec 2018",
+        "Dec 2017"
+      ],
+      "observation_id": "a4d18673adde6c5b2c323b9c461653b3bb4350c14f505c4c2cb216cd40b5fc03",
+      "statement": "cash_flow_statement",
+      "ticker": "ELF"
+    },
+    {
+      "labels": [
+        "TTM",
+        "Mar 2026",
+        "Mar 2025",
+        "Mar 2024",
+        "Mar 2023",
+        "Mar 2022",
+        "Mar 2021",
+        "Mar 2020",
+        "Mar 2019",
+        "Dec 2018",
+        "Dec 2017"
+      ],
+      "observation_id": "ab98ad9705f8c6bcb4cf5a10e1a5c8e967f73aef7382c554c97938e1eb468760",
+      "statement": "income_statement",
+      "ticker": "ELF"
+    }
+  ]
+}

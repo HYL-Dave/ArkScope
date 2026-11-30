@@ -1,0 +1,127 @@
+{
+  "purpose": "specification_examples_not_model_evaluation",
+  "all_entities_fictional": true,
+  "scope": "Independent prose examples of naming and article-target relevance, not additions to runtime prompts or a model answer key.",
+  "names": [
+    {
+      "case": "plain_name",
+      "source": "Velmora Library Trust opened a reading room.",
+      "expected_name": "Velmora Library Trust",
+      "reason": "Use the source name without appending the organization's activity."
+    },
+    {
+      "case": "source_parentheses",
+      "source": "Nerith (West) Theatre announced its spring programme.",
+      "expected_name": "Nerith (West) Theatre",
+      "reason": "The parentheses belong to the source name and must remain."
+    },
+    {
+      "case": "added_commentary",
+      "source": "Velmora Library Trust opened a reading room.",
+      "example_not_to_emit": "Velmora Library Trust (the organization opening a reading room)",
+      "expected_name": "Velmora Library Trust",
+      "reason": "The activity can be a source-cited claim, not a name annotation. This is semantic guidance, not a new parser rejection rule."
+    }
+  ],
+  "classification": [
+    {
+      "case": "clear_irrelevance",
+      "source": "A complete local notice lists Nerith Theatre's costume collection hours and return desk. It makes no claims about other organizations or businesses.",
+      "target": "Orris Ledger Systems, a separately identified payroll-software stock",
+      "expected": "unrelated",
+      "missing_fact": null,
+      "reason": "The notice's identified subject and narrow scope provide no relevant connection to the supplied company. No universal claim about all possible relationships is needed."
+    },
+    {
+      "case": "material_counterparty_missing",
+      "source": "A contract notice says a software vendor lost an exclusive licence, but the vendor's identity is redacted and no supplied passage identifies it.",
+      "target": "Orris Ledger Systems",
+      "expected": "abstention",
+      "reason_code": "key_evidence_missing",
+      "missing_fact": "The identity of the software vendor in this contract.",
+      "classification_impact": "Whether the vendor is the target would materially change whether the notice describes the target's own business.",
+      "reason": "A missing decisive counterparty identity is not evidence that the event is unrelated."
+    },
+    {
+      "case": "ambiguous_subject",
+      "source": "A notice reports a licence suspension for Sorelin. The supplied context identifies two unrelated entities named Sorelin and does not disambiguate the notice.",
+      "target": "Sorelin Records, the supplied stock identity",
+      "expected": "abstention",
+      "reason_code": "subject_ambiguous",
+      "missing_fact": "Which of the two identified entities the notice concerns.",
+      "classification_impact": "The event could concern the supplied stock or the unrelated namesake.",
+      "reason": "Do not guess a subject to force a classification."
+    },
+    {
+      "case": "evidenced_indirect_context",
+      "source": "A report explains a temporary outage at Quenril Hosting. An accompanying source passage identifies Orris Ledger Systems as a customer using the affected service, but gives no measured effect on Orris's operations or earnings.",
+      "target": "Orris Ledger Systems",
+      "expected": "background",
+      "missing_fact": null,
+      "reason": "The documented customer connection supports limited context. Do not invent an earnings impact or abstain merely because that stronger conclusion is unsupported."
+    },
+    {
+      "case": "passing_mention",
+      "source": "A conference notice names Orris Ledger Systems once in a list of exhibitors and provides no analysis or company-specific update.",
+      "target": "Orris Ledger Systems",
+      "expected": "incidental",
+      "missing_fact": null,
+      "reason": "The source establishes a passing mention. Its low relevance is not uncertainty about whether the mention exists."
+    },
+    {
+      "case": "hypothetical_unknowns_only",
+      "source": "A complete notice identifies Velmora Library Trust and describes library card replacement procedures. There is no supplied connection to the target; a possible undiscovered future business relationship is only speculation.",
+      "target": "Orris Ledger Systems",
+      "expected": "unrelated",
+      "missing_fact": null,
+      "reason": "Unspecified hypothetical information is not an identifiable gap that prevents this bounded article-target judgment."
+    }
+  ],
+  "reading_gaps": [
+    {
+      "case": "unreadable_supplied_legend",
+      "source": "The map in image ref fig_b has an unreadable lower-left legend.",
+      "model_gaps": ["fig_b: lower-left legend cannot be read"],
+      "claim_about_missing_content": false,
+      "reason": "Report the supplied portion that cannot be read, without guessing its contents."
+    },
+    {
+      "case": "absent_period",
+      "source": "Velmora Library Trust opened a reading room. No date is stated.",
+      "model_gaps": [],
+      "claim_about_missing_content": false,
+      "reason": "An unstated period is not unread supplied material; comparison decides whether the missing period matters."
+    },
+    {
+      "case": "system_verification_notice",
+      "source": "A fully readable notice describes Nerith Theatre's entrance. The system has not verified the provider page.",
+      "model_gaps": [],
+      "claim_about_missing_content": false,
+      "reason": "Do not duplicate system coverage metadata as a model reading gap."
+    }
+  ],
+  "partial_evidence": [
+    {
+      "case": "independent_supported_background",
+      "evidence": "A readable source identifies Orris as an exhibitor. The supplied layout labels an unreadable image as the venue seating plan.",
+      "conclusion": "incidental exhibitor mention",
+      "impact": "non_material",
+      "reason": "The visible image context supports that its missing content is not needed to establish the explicit mention."
+    },
+    {
+      "case": "decisive_missing_identity",
+      "evidence": "A readable contract announcement refers to the counterparty named only in an unreadable signature image.",
+      "conclusion": "key_evidence_missing abstention",
+      "impact": "unresolved",
+      "reason": "The missing identity could change the article-target classification."
+    },
+    {
+      "case": "clear_source_conflict",
+      "evidence": "Two fully readable supplied sections explicitly disagree on whether the same agreement was terminated.",
+      "conclusion": "conflicting_evidence abstention",
+      "impact": null,
+      "reason": "A known contradiction is not an unreadability gap. Preserve both cited statements."
+    }
+  ],
+  "later_evidence_policy": "new_assessment_preserves_previous_evidence_and_judgment"
+}

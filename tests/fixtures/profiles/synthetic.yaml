@@ -1,0 +1,13 @@
+watchlists:
+  core_holdings:
+    tickers: [QXDEMO]
+    priority: high
+  interested:
+    tickers: [QXMOCK]
+    priority: low
+  sector_watch:
+    sectors: [FIXTURE_SECTOR]
+strategy_weights:
+  default_strategy: sample
+  sample: {price_trend: 0.25}
+  momentum: {price_trend: 0.75}

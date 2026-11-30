@@ -1,0 +1,11 @@
+{
+  "contract_version": 2,
+  "tool": "get_sa_holding_period",
+  "transport": "canonical_export_only_external_mcp_not_implemented",
+  "input": {"period_id": "fixture_period_id", "view": "articles", "offset": 0, "limit": 5},
+  "response_required": ["status", "provider", "retrieval", "period", "view", "rows", "snapshot_id", "pagination", "source_ref", "limitations", "observation", "link_maintenance", "research_sections"],
+  "maintenance_required": ["status", "last_maintained_at", "pending_review_count", "pending_by_reason", "samples", "error_code"],
+  "period_required": ["period_id", "security_key", "state", "entry_date", "exit_date", "precision", "source", "first_observed_at", "focus_article_id", "member_count", "article_count", "boundary_reasons", "focus_articles", "focus_basis", "focus_missing_reason", "focus_contract_version"],
+  "continuation": {"offset": 5, "snapshot_id": "first_page_snapshot"},
+  "errors": ["sa_holding_period_snapshot_required", "sa_holding_period_snapshot_changed", "sa_holding_period_page_too_large", "sa_holding_period_not_found", "sa_holding_period_unavailable", "sa_holding_period_pagination_invalid"]
+}
