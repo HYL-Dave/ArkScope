@@ -21,6 +21,7 @@ async function main() {
     capability_pauses: {}, paused_reason: null, active: null, financial_gap_seconds: 60};
   if (options.newProfile) authority.policy = null;
   if (options.policy) authority.policy = clone(options.policy);
+  Object.assign(authority, options.authority);
   const data = {saBodyV2Upgrade:{version:1,held:options.scenario === 'upgrade'},companyCollectorIdentity: client, companyFinancialRefresh: {
     config: {enabled: options.enabled !== false, target_mode: "manual", tickers: ["AMD"],
       statements: ["income_statement"], views: ["annual"], interval_days: 7,
@@ -28,8 +29,10 @@ async function main() {
     records: {"AMD/income_statement/annual": {last_success_at: new Date().toISOString()}}},
     alphaPicksAutoSyncEnabled: true, alphaPicksAutoSyncIntervalMinutes: 30,
     marketNewsAutoSyncEnabled: true, marketNewsAutoSyncIntervalMinutes: "60"};
-  const changed = event(), messages = event(), alarms = new Map(), actions = [];
-  let releaseActivation;
+  Object.assign(data, options.storage);
+  const changed = event(), messages = event(), alarms = new Map(Object.entries(options.alarms || {})), actions = [];
+  const created = [], cleared = [];
+  let releaseActivation, inventoryUnavailable = options.inventoryUnavailable;
   const local = {
     get(keys, callback) {
       const result = keys === null ? clone(data) : Object.fromEntries(
@@ -72,9 +75,10 @@ async function main() {
       if (options.scenario === "stop" && msg.operation === "configure") {releaseActivation = () => callback(clone(response)); return;}
       queueMicrotask(() => callback(clone(response)));
     }}, storage: {local, onChanged: changed},
-    alarms: {onAlarm: event(), clear: async name => alarms.delete(name), create: async (name, value) => alarms.set(name, clone(value)),
+    alarms: {onAlarm: event(), clear: async name => {cleared.push(name); return alarms.delete(name);},
+      create: async (name, value) => {created.push(name); alarms.set(name, clone(value));},
       getAll(callback) {const result = Array.from(alarms, ([name, value]) => ({name, ...value}));
-        if (callback) queueMicrotask(() => callback(result)); return Promise.resolve(result);}},
+        if (callback) queueMicrotask(() => callback(inventoryUnavailable ? undefined : result)); return Promise.resolve(result);}},
     action: {setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {}, setTitle: async () => {}},
     tabs: {onUpdated: event(), onRemoved: event(), query: async () => [], get: forbidden, create: forbidden,
       update: forbidden, reload: forbidden, remove: forbidden}, scripting: {executeScript: forbidden}};
@@ -83,6 +87,42 @@ async function main() {
     navigator: {userAgent: "Isolated test"}, structuredClone});
   background.importScripts = (...names) => names.forEach(name => vm.runInContext(source(name), background, {filename: name}));
   vm.runInContext(source("background.js"), background, {filename: "background.js"});
+  if (options.scenario === "background") {
+    // No popup, synthetic install notification or browser restart on re-enable.
+    if (options.stopDuringRepair) {
+      let entered, release;
+      const reading = new Promise(resolve => { entered = resolve; });
+      const gate = new Promise(resolve => { release = resolve; });
+      const paused = background.acquisitionPaused;
+      background.acquisitionPaused = async capability => {
+        const value = await paused(capability);
+        if (capability === "alpha_picks") {
+          background.acquisitionPaused = paused;
+          entered();
+          await gate;
+        }
+        return value;
+      };
+      await reading;
+      const stop = background.setAlphaPicksAutoSyncEnabled(false);
+      await settle();
+      assert.equal(data.alphaPicksAutoSyncEnabled, false);
+      release();
+      await stop;
+    }
+    if (options.overlap) {
+      background.ensureAutoSyncAlarms();
+      chrome.runtime.onStartup.listeners.forEach(fn => fn());
+    }
+    await settle();
+    const beforeRetry = Object.fromEntries(alarms);
+    if (inventoryUnavailable) {
+      inventoryUnavailable = false;
+      await background.ensureAutoSyncAlarms();
+    }
+    process.stdout.write(JSON.stringify({alarms: Object.fromEntries(alarms), beforeRetry, created, cleared}));
+    return;
+  }
   const dom = new JSDOM(source("popup.html"), {url: baseRuntime.getURL("popup.html"), runScripts: "outside-only"});
   const win = dom.window, doc = win.document, $ = id => doc.getElementById(id);
   win.chrome = {runtime: {...baseRuntime, onMessage: event(), sendMessage(msg, callback) {

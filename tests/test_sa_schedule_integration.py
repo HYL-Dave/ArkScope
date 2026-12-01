@@ -17,6 +17,65 @@ def run(**options):
     return json.loads(result.stdout)
 
 
+AP, NEWS = "alpha-picks-auto-sync", "market-news-auto-sync"
+
+
+@pytest.mark.parametrize(("storage", "expected"), [
+    ({}, {AP, NEWS}),
+    ({"alphaPicksAutoSyncEnabled": False}, {NEWS}),
+    ({"marketNewsAutoSyncEnabled": False}, {AP}),
+    ({"saBodyV2Upgrade": {"version": 1, "held": True}}, set()),
+    ({"saAcquisitionRestriction": {"reason": "access_restricted", "capability": "news"}}, {AP}),
+    ({"saAcquisitionStatus": {"paused_reason": "login_required"}}, set()),
+])
+def test_background_load_only_restores_missing_enabled_routine_alarms(storage, expected):
+    result = run(scenario="background", storage=storage)
+    assert result["alarms"].keys() & {AP, NEWS} == expected
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_wake_leaves_existing_deadline_alone_and_creates_missing_alarm_once(overlap):
+    existing = {"scheduledTime": 2345678901234, "periodInMinutes": 30}
+    result = run(scenario="background", alarms={AP: existing}, overlap=overlap)
+    assert result["alarms"][AP] == existing
+    assert AP not in result["cleared"]
+    assert result["created"].count(NEWS) == 1
+
+
+def test_lost_cooldown_alarm_is_restored_without_resuming_paused_work():
+    result = run(scenario="background", storage={"saAcquisitionStatus": {
+        "rate_limited": True, "rate_limit_until": "2050-01-01T00:00:00Z"}})
+    assert not result["alarms"].keys() & {AP, NEWS}
+    assert result["alarms"]["sa-acquisition-cooldown"] == {"when": 2524608000000}
+
+
+def test_startup_rechecks_authoritative_pause_after_an_overlapping_cold_start():
+    result = run(scenario="background", overlap=True, authority={"paused_reason": "login_required"})
+    assert not result["alarms"].keys() & {AP, NEWS}
+
+
+def test_wake_removes_a_stale_disabled_timer_without_postponing_other_work():
+    existing = {"scheduledTime": 2345678901234, "periodInMinutes": 60}
+    result = run(scenario="background", storage={"alphaPicksAutoSyncEnabled": False},
+                 alarms={AP: existing, NEWS: existing})
+    assert AP not in result["alarms"]
+    assert result["alarms"][NEWS] == existing
+
+
+def test_operator_stop_wins_over_a_cold_start_already_restoring_the_same_alarm():
+    result = run(scenario="background", stopDuringRepair=True)
+    assert AP not in result["alarms"]
+    assert NEWS in result["alarms"]
+
+
+def test_unknown_inventory_is_not_treated_as_empty_and_next_check_can_recover():
+    existing = {"scheduledTime": 2345678901234, "periodInMinutes": 30}
+    result = run(scenario="background", inventoryUnavailable=True, alarms={AP: existing})
+    assert result["beforeRetry"] == {AP: existing}
+    assert result["alarms"][AP] == existing
+    assert result["created"].count(NEWS) == 1
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test_force_confirmation_never_changes_the_schedule(enabled):
     result = run(scenario="force", consent="companyForceConfirmed", enabled=enabled)

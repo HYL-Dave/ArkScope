@@ -36,7 +36,7 @@ def test_startup_reconciles_stopped_work_without_open_popup_or_enabled_schedule(
       saAcquisition.reconcilePending=async()=>{order.push('reconcile');return {pending:{}};};
       companyCollectorControl=async()=>{order.push('status');return {status:'ok'};};
       syncAcquisitionBadge=async()=>{};
-      syncAllAutoSyncAlarms=async()=>{done();};
+      ensureAutoSyncAlarms=async()=>{done();};
       HOOK();await completed;return order;
     '''.replace('HOOK', hook)
     result = subprocess.run(['node','-e',runner,str(BACKGROUND),base64.b64encode(body.encode()).decode()],

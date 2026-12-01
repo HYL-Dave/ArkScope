@@ -1951,12 +1951,12 @@ async function prepareCompanyFinancialView(view, pathname) {
 
 chrome.runtime.onInstalled.addListener(function () {
   cleanupCollectorTabs({ maxAgeMs: COLLECTOR_TAB_STALE_MS });
-  refreshAcquisitionStatus().then(syncAllAutoSyncAlarms);
+  refreshAcquisitionStatus().then(ensureAutoSyncAlarms).catch(reportAlarmCheckFailure);
 });
 
 chrome.runtime.onStartup.addListener(function () {
   cleanupCollectorTabs({ maxAgeMs: COLLECTOR_TAB_STALE_MS });
-  refreshAcquisitionStatus().then(syncAllAutoSyncAlarms);
+  refreshAcquisitionStatus().then(ensureAutoSyncAlarms).catch(reportAlarmCheckFailure);
   extensionTelemetryController.flush("startup");
 });
 
@@ -3030,8 +3030,10 @@ function writeAutoSyncSettings(jobKey, enabled, intervalMinutes, expectedRevisio
 async function setAlphaPicksAutoSyncEnabled(enabled, intervalMinutes, expectedRevision) {
   var written = await writeAutoSyncSettings("alphaPicks", enabled, intervalMinutes, expectedRevision);
   if (written.status !== "ok") return written;
-  await syncAlphaPicksAutoSyncAlarm();
-  await syncCommentRepairAlarm();
+  await queueAlarmUpdate(async function () {
+    await syncAlphaPicksAutoSyncAlarm();
+    await syncCommentRepairAlarm();
+  });
   return {
     status: "ok",
     enabled: enabled,
@@ -3044,7 +3046,7 @@ async function setMarketNewsAutoSyncEnabled(enabled, intervalMinutes, expectedRe
   var written = await writeAutoSyncSettings("marketNews", enabled, intervalMinutes, expectedRevision);
   if (written.status !== "ok") return written;
   var normalizedInterval = written.interval;
-  await syncMarketNewsAutoSyncAlarm();
+  await queueAlarmUpdate(syncMarketNewsAutoSyncAlarm);
   var schedule = getMarketNewsAutoSyncSchedule(normalizedInterval);
   return {
     status: "ok",
@@ -3056,13 +3058,15 @@ async function setMarketNewsAutoSyncEnabled(enabled, intervalMinutes, expectedRe
   };
 }
 
-async function syncAllAutoSyncAlarms() {
-  if (await acquisitionUpgradeHeld()) return;
-  await syncAlphaPicksAutoSyncAlarm();
-  await syncMarketNewsAutoSyncAlarm();
-  await companyFinancialRefresh.syncAlarm();
-  await articleBodyRecovery.syncAlarm();
-  await syncCommentRepairAlarm();
+function syncAllAutoSyncAlarms() {
+  return queueAlarmUpdate(async function () {
+    if (await acquisitionUpgradeHeld()) return;
+    await syncAlphaPicksAutoSyncAlarm();
+    await syncMarketNewsAutoSyncAlarm();
+    await companyFinancialRefresh.syncAlarm();
+    await articleBodyRecovery.syncAlarm();
+    await syncCommentRepairAlarm();
+  });
 }
 
 async function refreshAcquisitionStatus() {
@@ -3073,14 +3077,27 @@ async function refreshAcquisitionStatus() {
   catch (_) { await syncAcquisitionBadge(null).catch(function () {}); }
 }
 
-async function ensureAutoSyncAlarms() {
+var alarmUpdates = Promise.resolve();
+function queueAlarmUpdate(update) {
+  // Re-read persisted intent after earlier lifecycle checks or operator changes.
+  var run = alarmUpdates.then(update);
+  alarmUpdates = run.catch(function () {});
+  return run;
+}
+
+function ensureAutoSyncAlarms() { return queueAlarmUpdate(repairMissingAlarms); }
+
+function reportAlarmCheckFailure() { console.warn("SA background alarm check failed"); }
+
+async function repairMissingAlarms() {
   if (await acquisitionUpgradeHeld()) return upgradeDeferred();
   var data = await chrome.storage.local.get([
     "alphaPicksAutoSyncEnabled",
     "marketNewsAutoSyncEnabled",
+    "saAcquisitionStatus",
   ]);
   var alarms = await getAllAlarms();
-  var names = {};
+  var names = Object.create(null);
   for (var i = 0; i < alarms.length; i++) {
     if (alarms[i] && alarms[i].name) {
       names[alarms[i].name] = true;
@@ -3088,17 +3105,22 @@ async function ensureAutoSyncAlarms() {
   }
 
   var repaired = [];
-  if (data.alphaPicksAutoSyncEnabled && !names[ALPHA_PICKS_AUTO_SYNC_ALARM]) {
-    await syncAlphaPicksAutoSyncAlarm();
-    repaired.push(ALPHA_PICKS_AUTO_SYNC_ALARM);
+  for (var [name, enabled, capability, sync] of [
+    [ALPHA_PICKS_AUTO_SYNC_ALARM, data.alphaPicksAutoSyncEnabled, "alpha_picks", syncAlphaPicksAutoSyncAlarm],
+    [MARKET_NEWS_AUTO_SYNC_ALARM, data.marketNewsAutoSyncEnabled, "news", syncMarketNewsAutoSyncAlarm],
+  ]) {
+    if (names[name]) {
+      if (!enabled || await acquisitionPaused(capability)) await chrome.alarms.clear(name);
+    } else if (enabled && await sync()) repaired.push(name);
   }
-  if (data.marketNewsAutoSyncEnabled && !names[MARKET_NEWS_AUTO_SYNC_ALARM]) {
-    await syncMarketNewsAutoSyncAlarm();
-    repaired.push(MARKET_NEWS_AUTO_SYNC_ALARM);
+  var control = data.saAcquisitionStatus;
+  var until = control && control.rate_limited ? Date.parse(control.rate_limit_until) : NaN;
+  if (Number.isFinite(until) && !names[SA_ACQUISITION_COOLDOWN_ALARM]) {
+    await chrome.alarms.create(SA_ACQUISITION_COOLDOWN_ALARM, {when: Math.max(Date.now(), until)});
   }
   if (!names[SACompanyRefresh.alarm]) await companyFinancialRefresh.syncAlarm();
   if (!names[SAArticleBodyRecovery.alarm]) await articleBodyRecovery.syncAlarm();
-  if (!names[SACommentRepair.alarm]) await syncCommentRepairAlarm();
+  if (data.alphaPicksAutoSyncEnabled && !names[SACommentRepair.alarm]) await syncCommentRepairAlarm();
   return {
     status: "ok",
     repaired: repaired,
@@ -3118,7 +3140,9 @@ async function syncAlphaPicksAutoSyncAlarm() {
       delayInMinutes: intervalMinutes,
       periodInMinutes: intervalMinutes,
     });
+    return true;
   }
+  return false;
 }
 
 async function syncMarketNewsAutoSyncAlarm() {
@@ -3137,7 +3161,9 @@ async function syncMarketNewsAutoSyncAlarm() {
       delayInMinutes: periodMinutes,
       periodInMinutes: periodMinutes,
     });
+    return true;
   }
+  return false;
 }
 
 async function shouldRunMarketNewsAutoSync() {
@@ -3792,9 +3818,10 @@ function sendProgress(text) {
 }
 
 function getAllAlarms() {
-  return new Promise(function (resolve) {
+  return new Promise(function (resolve, reject) {
     chrome.alarms.getAll(function (alarms) {
-      resolve(Array.isArray(alarms) ? alarms : []);
+      if (chrome.runtime.lastError || !Array.isArray(alarms)) reject(new Error("SA alarm inventory unavailable"));
+      else resolve(alarms);
     });
   });
 }
@@ -5431,3 +5458,7 @@ async function saveMarketNewsState(batchTs, mode, result) {
     },
   });
 }
+
+// Re-enabling Firefox can discard alarms without sending onInstalled or onStartup.
+// Register all wake listeners first; never postpone an existing alarm on a worker wake.
+ensureAutoSyncAlarms().catch(reportAlarmCheckFailure);

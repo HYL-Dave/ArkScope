@@ -57,7 +57,12 @@ newly stored comments, and timeouts. Compare against the pre-trial period.
    if Firefox requests a path). Compare the loaded background and protocol file
    hashes to the **generated** package, not the source; see the Firefox
    verification in [the deployment guide](SA_PORTFOLIO_COMMENT_DEPLOYMENT.md).
-4. Resume normal scheduling; no manual sync or repair is required. An extension
+4. Resume normal scheduling without opening the popup or starting manual recovery.
+   In the native host log, verify consecutive minute-level scheduler requests when that
+   heartbeat is enabled. At each enabled source's next due run, check for a successful
+   list save or a confirmed successful empty check. A ping or a save from the other
+   source is not confirmation; mark the unobserved source unverified.
+   An extension
    that predates list-driven capture cannot acquire list-specific comment authority, acknowledge a
    recent scan, or claim or settle a list-specific deep repair. Its skipped
    comment work remains outstanding; unrelated captures and valid body-only

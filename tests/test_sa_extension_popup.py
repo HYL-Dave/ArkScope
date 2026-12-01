@@ -109,7 +109,7 @@ const context = {
       },
       lastError: null,
     },
-    alarms: {onAlarm: listener},
+    alarms: {onAlarm: listener, async getAll(cb) { if (cb) cb([]); return []; }, async clear() {}},
     tabs: {onUpdated: listener, onRemoved: listener},
     scripting: {},
     storage: {local: {
@@ -127,7 +127,8 @@ context.importScripts = (...names) => names.forEach((name) => {
   vm.runInContext(fs.readFileSync(dependency, "utf8"), context, {filename: dependency});
 });
 vm.runInContext(fs.readFileSync(sourcePath, "utf8"), context, {filename: sourcePath});
-Promise.resolve(vm.runInContext("(async function () {" + body + "})()", context))
+vm.runInContext("ensureAutoSyncAlarms()", context)
+  .then(() => vm.runInContext("(async function () {" + body + "})()", context))
   .then((value) => process.stdout.write(JSON.stringify(value)))
   .catch((error) => { console.error(error); process.exit(1); });
 """

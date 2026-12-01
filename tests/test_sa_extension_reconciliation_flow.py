@@ -44,7 +44,7 @@ const context = {
       },
       lastError: null,
     },
-    alarms: { onAlarm: listener },
+    alarms: { onAlarm: listener, async getAll(cb) { if (cb) cb([]); return []; }, async clear() {} },
     tabs: {},
     scripting: {},
     storage: {
@@ -63,7 +63,9 @@ context.importScripts = function (...names) {
   }
 };
 vm.runInContext(source, context);
-Promise.resolve(vm.runInContext("(async function () {" + body + "})()", context))
+// Let cold-start finish before the individual probe replaces storage and native APIs.
+vm.runInContext("ensureAutoSyncAlarms()", context)
+  .then(() => vm.runInContext("(async function () {" + body + "})()", context))
   .then((value) => process.stdout.write(JSON.stringify(value)))
   .catch((error) => { console.error(error); process.exit(1); });
 """
