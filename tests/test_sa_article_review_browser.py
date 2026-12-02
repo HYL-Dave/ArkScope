@@ -762,6 +762,12 @@ def test_saved_feedback_and_complete_answer_without_text_paging(review_origin, w
             expect(source).to_contain_text("已保存的合成引文")
             expect(source.locator("blockquote")).to_have_text("Before: Verified quotation. After.")
             expect(translation).not_to_be_visible()
+            versions = source.get_by_role("combobox")
+            expect(versions.locator("option:checked")).to_contain_text("推理強度: high")
+            assert versions.evaluate("""el => {
+                const r = el.getBoundingClientRect(), bar = el.closest('.sa-review-toolbar').getBoundingClientRect();
+                return r.left >= bar.left - 1 && r.right <= Math.min(innerWidth, bar.right) + 1;
+            }""")
             source.get_by_role("button", name="刪除此版本").click()
             deletion = page.get_by_role("dialog", name="刪除此版本")
             deletion.get_by_role("button", name="取消").click()

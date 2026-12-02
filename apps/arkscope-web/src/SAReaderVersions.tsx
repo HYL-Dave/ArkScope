@@ -54,6 +54,7 @@ export function SAReaderVersions(props:Props) {
 }
 function VersionReader({doc, children, origin, canGenerate=true, renderFields, renderTranslation}:Props) {
   const {t}=useTranslation("explore"), labels=useReviewText(), [tab,setTab]=useState<"original"|SAReaderKind>("original");
+  const {t: commonT}=useTranslation("common");
   const [versions,setVersions]=useState<SAReaderVersion[]>([]), [selected,setSelected]=useState("");
   const [saved,setSaved]=useState<SAReaderResult>(), [busy,setBusy]=useState(false), [readBusy,setReadBusy]=useState(false);
   const [mode,setMode]=useState<SAReaderMode>(), [dispatch,setDispatch]=useState<PendingRead>();
@@ -147,7 +148,10 @@ function VersionReader({doc, children, origin, canGenerate=true, renderFields, r
     {tab!=="original" && <div className="sa-review-toolbar">
       {versions.length>0 && <label>{t($=>$.saResearch.versionSelect)} <select value={selected} disabled={busy || !!dispatch}
         onChange={e=>{setSelected(e.target.value);setDeleting(false);}}>
-        {versions.map((v,i)=><option key={v.id} value={v.id}>{versions.length-i} · {v.route.model} · {t($=>$.saResearch.versionCreated)}: {new Date(v.created_at).toLocaleString()}</option>)}</select></label>}
+        {versions.map((v,i)=><option key={v.id} value={v.id}>
+          {versions.length-i} · {v.route.model} · {commonT($=>$.executionSource.effort)}: {v.route.effort?.trim() || commonT($=>$.executionSource.unknown)}
+          {" · "}{t($=>$.saResearch.versionCreated)}: {new Date(v.created_at).toLocaleString()}
+        </option>)}</select></label>}
       {canGenerate && <Button icon={<Plus size={14}/>} busy={busy} disabled={readBusy || busy || !!dispatch || running ||
         (current?.status==="context_rejected" && current.can_split===false)} onClick={start}>
         {partial ? current?.status==="context_rejected" ? t($=>$.saResearch.replanSections) : t($=>$.saResearch.resumeVersion) :

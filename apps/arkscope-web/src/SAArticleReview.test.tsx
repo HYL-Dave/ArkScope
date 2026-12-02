@@ -362,6 +362,36 @@ it("preselects a long news summary in sections but spends only on the option exp
   expect(mocks.previewSAReaderVersion).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["en", "translation", "Translations", "Effort", "Unknown"],
+  ["zh-Hant", "summary", "摘要", "推理強度", "未知"],
+] as const)("labels each saved version with its recorded effort (%s, %s)", async (language, kind, tab, effortLabel, unknown) => {
+  await i18n.changeLanguage(language);
+  const doc = {kind: "article" as const, article_id: "fixture", body_sha256: "a".repeat(64)};
+  const created = "2099-02-05T12:00:00Z";
+  const versions = ["high", "low", undefined].map((effort, index) => ({
+    id: `version-${index}`, parts: 1, status: "completed", created_at: created,
+    route: {model: "test-model", ...(effort ? {effort} : {})},
+  }));
+  mocks.saReaderVersions.mockResolvedValue({versions});
+  mocks.saReaderVersion.mockResolvedValue({parts: 1, text: "Saved text"});
+  await act(async () => root.render(<SAReaderVersions doc={doc} canGenerate={false}>Original</SAReaderVersions>));
+  await click(tab);
+
+  const select = host.querySelector("select")!;
+  const options = Array.from(select.options);
+  expect(options.map(option => option.value)).toEqual(versions.map(row => row.id));
+  for (const [index, effort] of ["high", "low", unknown].entries()) {
+    expect(options[index].textContent).toContain("test-model");
+    expect(options[index].textContent).toContain(`${effortLabel}: ${effort}`);
+    expect(options[index].textContent).toContain(new Date(created).toLocaleString());
+  }
+  await act(async () => { select.value = versions[1].id; select.dispatchEvent(new Event("change", {bubbles: true})); });
+  expect(mocks.saReaderVersion).toHaveBeenLastCalledWith(doc, kind, versions[1].id);
+  expect(mocks.previewSAReaderVersion).not.toHaveBeenCalled();
+  expect(mocks.confirmSAReaderVersion).not.toHaveBeenCalled();
+});
+
 it("dates the saved synthesis and each section from the pinned sources, not from generation or current metadata", async () => {
   const doc={kind:"article" as const,article_id:"one",body_sha256:"0".repeat(64)};
   const origin={basis:"answer" as const,articles:[{id:"a",title:"First article",published:"2025-01-02"},{id:"b",title:"Second article",published:null}]};

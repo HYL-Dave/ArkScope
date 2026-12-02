@@ -7,6 +7,8 @@
 .sa-review-workspace > section { min-width: 0; }
 .sa-review-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; min-width: 0; }
 .sa-review-toolbar > strong { flex: 1; min-width: 0; }
+.sa-reader-notebook .sa-review-toolbar > label { min-width: 0; max-width: 100%; }
+.sa-reader-notebook .sa-review-toolbar select { max-width: 100%; box-sizing: border-box; }
 .sa-review-toolbar input { flex: 1; min-width: 100px; }
 .sa-review-toolbar .sa-result-check { flex: none; min-width: 0; height: 16px; width: 16px; }
 .sa-review-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); gap: 4px; margin: 8px 0; }

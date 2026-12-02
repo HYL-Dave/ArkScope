@@ -6134,7 +6134,8 @@ type SAReaderClaudeFailure = {
   http_status?:number;unexpected_tool?:true;
   sdk_exception?:"ProcessError"|"ResultError"|"CLINotFoundError"|"CLIConnectionError"|"CLIJSONDecodeError"|"MessageParseError";
 };
-export type SAReaderVersion = {id:string;created_at:string;parts:number;route:SATranslationQuote["route"];
+export type SAReaderVersion = {id:string;created_at:string;parts:number;
+  route:Omit<SATranslationQuote["route"],"effort"> & {effort?:string | null};
   attempt?:{started_at:string;timeout_s:number};failure?:{category:SAReaderFailureCategory;elapsed_s:number;claude?:SAReaderClaudeFailure};
   mode?:SAReaderMode;status?:"not_sent"|"running"|"outcome_unknown"|"context_rejected"|"invalid_response"|"synthesis_review"|"completed";completed_parts?:number;
   can_split?:boolean;length_reason?:"input"|"output";not_sent_reason?:"credentials"|"admission"};
