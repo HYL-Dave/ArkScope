@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote, urlsplit
@@ -16,6 +18,7 @@ MARKET_NEWS_SYNC_JOB_NAME = "sa_market_news_refresh"
 MANIFEST_SCHEMA_VERSION = 1
 MANIFEST_HASH_ALGORITHM = "sha256"
 MARKET_NEWS_INCIDENT_RECOVERY_MAX_HOURS = 168
+MIN_HISTORICAL_GAP = timedelta(hours=1)
 MARKET_NEWS_INCIDENT_MAX_LIST_SCROLL_ROUNDS = 60
 MARKET_NEWS_INCIDENT_MAX_LIST_ELAPSED_MS = 600_000
 MARKET_NEWS_INCIDENT_STABLE_ROUNDS = 5
@@ -51,9 +54,11 @@ _DISCOVERY_STOP_REASONS = frozenset(
         "source_bottom",
         "elapsed_limit",
         "round_limit",
+        "publication_time_uncertain",
         "interrupted",
     }
 )
+_BOUNDED_DISCOVERY_STOPS = {"source_bottom", "stable_no_growth", "round_limit", "elapsed_limit", "publication_time_uncertain"}
 
 
 class MarketNewsRecoveryError(ValueError):
@@ -135,7 +140,7 @@ def _canonical_interval(value: Any) -> Optional[dict[str, Any]]:
     }
 
 
-def _bounds(kind: str) -> dict[str, int]:
+def _bounds(kind: str, depth_days: Optional[int] = None) -> dict[str, int]:
     values = {"detail_attempts_per_pass": MARKET_NEWS_REPAIR_DETAIL_ATTEMPTS_PER_PASS}
     if kind == "incident_window":
         values.update(
@@ -146,6 +151,11 @@ def _bounds(kind: str) -> dict[str, int]:
                 "stable_rounds": MARKET_NEWS_INCIDENT_STABLE_ROUNDS,
             }
         )
+    if depth_days is not None:
+        if kind != "incident_window" or type(depth_days) is not int or not 1 <= depth_days <= 7:
+            _fail("manifest_invalid")
+        values.update(depth_days=depth_days, max_list_scroll_rounds=60 + 30 * (depth_days - 1),
+                      max_list_elapsed_ms=600_000 + 150_000 * (depth_days - 1))
     return values
 
 
@@ -155,6 +165,7 @@ def build_repair_manifest(
     targets: Iterable[Mapping[str, Any]],
     source_run_ids: Iterable[int] = (),
     interval: Optional[Mapping[str, Any]] = None,
+    depth_days: Optional[int] = None,
 ) -> dict[str, Any]:
     """Build the only canonical immutable repair-manifest shape."""
 
@@ -181,12 +192,12 @@ def build_repair_manifest(
         "interval": canonical_interval,
         "targets": canonical_targets,
         "source_run_ids": run_ids,
-        "bounds": _bounds(kind),
+        "bounds": _bounds(kind, depth_days),
     }
 
 
 def _validate_manifest(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or set(value) != _MANIFEST_KEYS:
+    if not isinstance(value, Mapping) or set(value) != _MANIFEST_KEYS or not isinstance(value["bounds"], Mapping):
         _fail("manifest_invalid")
     canonical = build_repair_manifest(
         kind=value.get("kind"),
@@ -197,6 +208,7 @@ def _validate_manifest(value: Any) -> dict[str, Any]:
             else ()
         ),
         interval=value.get("interval"),
+        depth_days=value["bounds"].get("depth_days"),
     )
     if canonical != dict(value):
         _fail("manifest_invalid")
@@ -261,6 +273,20 @@ def _result_hash(value: Mapping[str, Any]) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+
+
+def _interval_membership(row: Mapping[str, Any], interval: Mapping[str, Any]) -> str:
+    """Date-only evidence is a half-open day; never treat midnight as the event."""
+    start, end = _utc(interval["start_at"]), _utc(interval["end_at"])
+    if row.get("published_at"):
+        return "inside" if start <= _utc(row["published_at"]) <= end else "outside"
+    if row.get("published_window_start") and row.get("published_window_end"):
+        lo, hi = _utc(row["published_window_start"]), _utc(row["published_window_end"])
+        if hi <= start or lo > end:
+            return "outside"
+        if start <= lo and hi <= end:
+            return "inside"
+    return "uncertain"
 
 
 def _canonical_discovery(
@@ -402,7 +428,7 @@ class MarketNewsRecoveryService:
         rows = self._rows(sorted(set(news_ids)))
         manifest = build_repair_manifest(
             kind="recorded_failures",
-            targets=rows,
+            targets=({key: row[key] for key in _TARGET_KEYS} for row in rows),
             source_run_ids=requested_ids,
         )
         can_start = bool(rows)
@@ -429,7 +455,42 @@ class MarketNewsRecoveryService:
         anchor_time = None
         if anchor_verified:
             anchor_time = _utc(anchor.get("finished_at") or anchor.get("started_at"))
-        start = max(floor, anchor_time) if anchor_time is not None else floor
+        if anchor_time is not None and not floor <= anchor_time <= end:
+            return {"status": "unavailable", "error_code": "window_expired", "can_start": False}
+        # Without an anchor, leave an hour to confirm the explicitly labelled lookback.
+        start = anchor_time if anchor_time is not None else floor + timedelta(hours=1)
+        source_run_ids = [int(anchor["id"])] if anchor_verified else []
+        return self._preview_window(start, end, anchor_verified, source_run_ids)
+
+    def _healthy_gaps(self, now: datetime) -> list[dict[str, Any]]:
+        floor = now - timedelta(hours=MARKET_NEWS_INCIDENT_RECOVERY_MAX_HOURS)
+        try:
+            anchors = self.job_store.market_news_healthy_anchors(_timestamp(floor), _timestamp(now))
+        except sqlite3.Error as exc:
+            raise MarketNewsRecoveryError("recovery_data_unavailable") from exc
+        gaps = []
+        for (left, earlier), (right, later) in zip(anchors, anchors[1:]):
+            start, end = _utc(earlier).replace(microsecond=0), _utc(later).replace(microsecond=0)
+            if floor <= start and end <= now and end - start >= MIN_HISTORICAL_GAP:
+                gaps.append({"source_run_ids": [left, right], "start_at": _timestamp(start),
+                             "end_at": _timestamp(end), "duration_seconds": int((end - start).total_seconds())})
+        return sorted(gaps, key=lambda g: (g["duration_seconds"], g["end_at"]), reverse=True)
+
+    def historical_gaps(self, source_run_ids: Optional[list[int]] = None) -> dict[str, Any]:
+        now = self._now().astimezone(timezone.utc).replace(microsecond=0)
+        gaps = self._healthy_gaps(now)
+        if source_run_ids is None:
+            return {"status": "ok", "gaps": gaps[:8]}
+        if len(source_run_ids) != 2 or any(type(key) is not int for key in source_run_ids):
+            _fail("manifest_invalid")
+        for gap in gaps:
+            if set(gap["source_run_ids"]) == set(source_run_ids):
+                start, end = _utc(gap["start_at"]), _utc(gap["end_at"])
+                days = max(1, math.ceil((now - start).total_seconds() / 86400))
+                return self._preview_window(start, end, True, gap["source_run_ids"], days)
+        _fail("historical_gap_unavailable")
+
+    def _preview_window(self, start, end, anchor_verified, source_run_ids, depth_days=None):
         interval = {
             "start_at": start.isoformat(timespec="seconds"),
             "end_at": end.isoformat(timespec="seconds"),
@@ -441,18 +502,18 @@ class MarketNewsRecoveryService:
             )
         except RuntimeError as exc:
             raise MarketNewsRecoveryError("recovery_data_unavailable") from exc
-        source_run_ids = [int(anchor["id"])] if anchor_verified else []
         manifest = build_repair_manifest(
             kind="incident_window",
             targets=rows,
             source_run_ids=source_run_ids,
             interval=interval,
+            depth_days=depth_days,
         )
         discovery = {
             "enabled": start < end,
             "missing_metadata_count": None,
-            "max_list_scroll_rounds": MARKET_NEWS_INCIDENT_MAX_LIST_SCROLL_ROUNDS,
-            "max_elapsed_ms": MARKET_NEWS_INCIDENT_MAX_LIST_ELAPSED_MS,
+            "max_list_scroll_rounds": manifest["bounds"]["max_list_scroll_rounds"],
+            "max_elapsed_ms": manifest["bounds"]["max_list_elapsed_ms"],
             "stable_rounds": MARKET_NEWS_INCIDENT_STABLE_ROUNDS,
         }
         can_start = bool(rows) or discovery["enabled"]
@@ -488,6 +549,24 @@ class MarketNewsRecoveryService:
         if manifest_hash(canonical) != expected_hash:
             _fail("manifest_invalid")
         interval = canonical.get("interval")
+        if interval:
+            now = self._now().astimezone(timezone.utc).replace(microsecond=0)
+            if (_utc(interval["start_at"]) < now - timedelta(hours=MARKET_NEWS_INCIDENT_RECOVERY_MAX_HOURS)
+                    or _utc(interval["end_at"]) > now):
+                _fail("window_expired")
+            if "depth_days" in canonical["bounds"] or len(canonical["source_run_ids"]) == 2:
+                # Validate against the actual consecutive receipts, never client-supplied timestamps.
+                approved = self.historical_gaps(canonical["source_run_ids"])["manifest"]
+                if (approved["interval"] != interval or "depth_days" not in canonical["bounds"]
+                        or canonical["bounds"]["depth_days"] > approved["bounds"]["depth_days"]):
+                    _fail("manifest_invalid")
+                # Normal capture can fill a previewed body while the dialog is open.
+                # Validate its identity and scope without requiring it to still be missing.
+                wanted = {target["news_id"]: target["pathname"] for target in canonical["targets"]}
+                verified = {r["news_id"]: r["pathname"] for r in self._rows(list(wanted))
+                            if _interval_membership(r, interval) != "outside"}
+                if wanted != verified:
+                    _fail("manifest_invalid")
         has_discovery = bool(
             canonical["kind"] == "incident_window"
             and interval
@@ -509,10 +588,21 @@ class MarketNewsRecoveryService:
             _fail("repair_not_found")
         response = self._response(row)
         if row["status"] == "running":
+            discovery = response.get("discovery") or {}
+            historical = "depth_days" in row["payload"]["manifest"]["bounds"]
+            response["discovery_finished"] = bool(discovery.get("reached_interval_start") or
+                (historical and discovery.get("stop_reason") in _BOUNDED_DISCOVERY_STOPS))
             targets = self._targets(row)
-            presence = self.dal.get_sa_market_news_body_presence([target["news_id"] for target in targets])
+            ids = [target["news_id"] for target in targets]
+            if historical:
+                interval = response["manifest"]["interval"]
+                pending = {r["news_id"] for r in self._rows(ids) if not r["body_present"]
+                           and _interval_membership(r, interval) != "outside"}
+            else:
+                presence = self.dal.get_sa_market_news_body_presence(ids)
+                pending = {key for key in ids if not presence.get(key)}
             latest = self._latest_attempts(row.get("result") or {})
-            response["pending_targets"] = [target for target in targets if not presence.get(target["news_id"])
+            response["pending_targets"] = [target for target in targets if target["news_id"] in pending
                 and latest.get(target["news_id"], {}).get("state") != "unavailable_at_source"]
             response["pending_detail_count"] = len(response["pending_targets"])
         return response
@@ -541,7 +631,8 @@ class MarketNewsRecoveryService:
         interval = manifest["interval"]
         scoped = self.dal.get_sa_market_news_missing_detail_interval(interval["start_at"], interval["end_at"])
         requested = set(news_ids)
-        if {item["news_id"] for item in self._rows(news_ids)} != requested:
+        readback = {item["news_id"]: item for item in self._rows(news_ids)}
+        if set(readback) != requested:
             _fail("discovery_metadata_unverified")
         new_news_ids = [] if new_news_ids is None else new_news_ids
         if not isinstance(new_news_ids, list) or len(new_news_ids) > 10000 or any(
@@ -549,6 +640,14 @@ class MarketNewsRecoveryService:
         ):
             _fail("discovery_invalid")
         targets = [_canonical_target(item) for item in scoped if item["news_id"] in requested]
+        if "depth_days" in manifest["bounds"]:
+            new_news_ids = sorted({key for key in new_news_ids
+                                   if _interval_membership(readback[key], interval) != "outside"})
+            canonical["newly_discovered_metadata_count"] = sum(
+                _interval_membership(readback[key], interval) == "inside" for key in new_news_ids)
+            canonical["newly_discovered_detail_saved_count"] = sum(
+                _interval_membership(readback[key], interval) == "inside" and bool(readback[key]["body_present"])
+                for key in new_news_ids)
         try:
             self.job_store.checkpoint_market_news_discovery(run_id=run_id, manifest_hash=expected_hash,
                 targets=targets, discovery=canonical, new_news_ids=new_news_ids)
@@ -685,25 +784,54 @@ class MarketNewsRecoveryService:
             discovery = {key: stored_discovery[key] for key in _DISCOVERY_KEYS}
         canonical_discovery = _canonical_discovery(manifest, discovery)
         new_metadata_ids = (row.get("result") or {}).get("progress", {}).get("discovered_metadata_ids", [])
-        if new_metadata_ids:
+        historical = "depth_days" in manifest["bounds"]
+        uncertain = 0
+        retryable = counts["failed_retryable"]
+        if historical:
+            identifiers = set(target_ids) | set(new_metadata_ids)
+            current = {r["news_id"]: r for r in self._rows(sorted(identifiers))}
+            membership = {key: _interval_membership(current.get(key, {}), manifest["interval"]) for key in identifiers}
+            uncertain = sum(m == "uncertain" for m in membership.values())
+            in_scope = {key for key, m in membership.items() if m == "inside"}
+            additions = in_scope.intersection(new_metadata_ids)
+            existing = in_scope - additions
+            canonical_discovery.update(newly_discovered_metadata_count=len(additions),
+                newly_discovered_detail_saved_count=sum(bool(current[k]["body_present"]) for k in additions),
+                existing_metadata_detail_saved_count=sum(item["state"] == "repaired" and
+                    item["news_id"] in existing for item in items),
+                boundary_unresolved_count=uncertain)
+            retryable = sum(item["state"] == "failed_retryable" and membership[item["news_id"]] != "outside" for item in items)
+            counts = _counts(item for item in items if item["news_id"] in in_scope)
+        elif new_metadata_ids:
             metadata_presence = self.dal.get_sa_market_news_body_presence(new_metadata_ids)
             canonical_discovery["newly_discovered_metadata_count"] = len(new_metadata_ids)
             canonical_discovery["newly_discovered_detail_saved_count"] = sum(bool(metadata_presence.get(key)) for key in new_metadata_ids)
         incomplete_interval = bool(canonical_discovery and not canonical_discovery["reached_interval_start"])
-        derived = "degraded" if counts["failed_retryable"] or incomplete_interval else "complete"
-        resumable = manifest["kind"] == "incident_window" and derived == "degraded" and not cancelled
+        derived = "degraded" if retryable or incomplete_interval or uncertain else "complete"
+        bounded_stop = historical and canonical_discovery["stop_reason"] in _BOUNDED_DISCOVERY_STOPS
+        resumable = (manifest["kind"] == "incident_window" and not cancelled and
+                     bool(retryable or (incomplete_interval and not bounded_stop)))
+        terminal_partial = historical and derived == "degraded" and not resumable and not cancelled
+        reason = None
+        if cancelled:
+            reason = "operator_cancelled"
+        elif terminal_partial:
+            reason = canonical_discovery["stop_reason"] if incomplete_interval else "publication_time_uncertain"
+        status = "running" if resumable else "succeeded"
+        if cancelled or (derived == "degraded" and not terminal_partial and not resumable):
+            status = "failed"
         result: dict[str, Any] = {
             "schema_version": 1,
             "lifecycle_state": "cancelled" if cancelled else "interrupted" if resumable else "terminal",
-            "reason_code": "operator_cancelled" if cancelled else None,
+            "reason_code": reason,
             "manifest_hash": expected_hash,
             "derived_outcome": derived,
-            "db_status": "running" if resumable else "failed" if cancelled or derived == "degraded" else "succeeded",
+            "db_status": status,
             "counts": counts,
             "item_outcomes": items,
             "discovery": canonical_discovery,
             "resumable": resumable,
-            "pending_detail_count": counts["failed_retryable"],
+            "pending_detail_count": retryable,
             "progress": (row.get("result") or {}).get("progress", {"attempts": []}),
         }
         result["result_hash"] = _result_hash(result)

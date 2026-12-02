@@ -266,13 +266,16 @@ def read_job_activity_if_exists(
 class JobRunsLocalStore:
     """SQLite twin of ``JobRunsStore`` over local ``profile_state.db``."""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, *, existing_only: bool = False) -> None:
         self.db_path = str(db_path)
-        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._ensure_schema()
+        self._existing_only = existing_only
+        if not existing_only:
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+            self._ensure_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=5.0)
+        path = Path(self.db_path).resolve().as_uri() + "?mode=rw" if self._existing_only else self.db_path
+        conn = sqlite3.connect(path, uri=self._existing_only, timeout=5.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA busy_timeout = 5000")
         return conn
@@ -609,6 +612,27 @@ class JobRunsLocalStore:
         finally:
             if conn is not None:
                 conn.close()
+
+    def market_news_healthy_anchors(self, start: str, end: str) -> list[tuple[int, str]]:
+        """Return only the identity and capture time of structured healthy receipts."""
+        path = Path(self.db_path).expanduser()
+        if not path.is_file():
+            return []
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_runs'").fetchone():
+                return []
+            return conn.execute(
+                """SELECT id, finished_at FROM job_runs
+                   WHERE job_name='sa_market_news_refresh' AND trigger_source='extension'
+                     AND status='succeeded' AND julianday(finished_at) BETWEEN julianday(?) AND julianday(?)
+                     AND CASE WHEN json_valid(payload) THEN
+                         json_extract(payload, '$.extension_event.client_event_id') != '' AND
+                         json_extract(payload, '$.extension_event.event_hash') != '' END
+                     AND CASE WHEN json_valid(result) THEN
+                         json_extract(result, '$.derived_outcome')='complete' AND
+                         json_type(result, '$.healthy_anchor_eligible')='true' END
+                   ORDER BY julianday(finished_at), id""", (start, end)
+            ).fetchall()
 
     def start_market_news_repair(
         self, *, manifest: Dict[str, Any], manifest_hash: str
@@ -1147,7 +1171,7 @@ def _local_job_runs_enabled(dal: Any) -> bool:
     return True
 
 
-def get_job_runs_store(dal: Any):
+def get_job_runs_store(dal: Any, *, existing_only: bool = False):
     """Return the post-N9 local job-runs store.
 
     Explicit false is retained only as a historical rollback/provenance value.
@@ -1156,4 +1180,7 @@ def get_job_runs_store(dal: Any):
     _local_job_runs_enabled(dal)
     from src.app_records_store import resolve_profile_state_db_path
 
-    return JobRunsLocalStore(resolve_profile_state_db_path(dal))
+    path = resolve_profile_state_db_path(dal)
+    if existing_only:
+        return JobRunsLocalStore(path, existing_only=True)
+    return JobRunsLocalStore(path)

@@ -70,6 +70,19 @@ def test_date_overlap_includes_partial_day_not_midnight_and_respects_end(backend
     ) == []
 
 
+def test_incident_metadata_receipt_distinguishes_insert_from_upsert_and_preserves_day_bounds(backend):
+    dal = DataAccessLayer(backend=backend)
+    payload = {"items": [news("900001", **date_evidence())], "detail_current_limit": 0,
+               "return_inserted_ids": True}
+    first = _handle_save_market_news(dal, payload)
+    assert first["inserted_news_ids"] == ["900001"]
+    assert _handle_save_market_news(dal, payload)["inserted_news_ids"] == []
+    row, = backend.query_sa_market_news_recovery_rows(["900001"])
+    assert row["published_at"] is None
+    assert row["published_window_start"] < row["published_window_end"]
+    assert "inserted_news_ids" not in _handle_save_market_news(dal, {**payload, "return_inserted_ids": False})
+
+
 def test_detail_corrects_timestamp_and_cannot_be_downgraded_by_list(backend):
     backend.upsert_sa_market_news([news(published_at="2026-10-06T21:31:00Z", published_text="NOW")])
     dal = DataAccessLayer(backend=backend)

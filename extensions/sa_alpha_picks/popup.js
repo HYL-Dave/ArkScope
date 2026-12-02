@@ -42,6 +42,9 @@ var recoveryPreviews = {
   incident_window: null,
 };
 var activeRecoveryState = null;
+var incidentScope = document.getElementById("incidentScope");
+var latestIncidentPreview = null;
+var scopePreviewVersion = 0;
 initializeArticleBodyRecovery();
 initializeCommentRepair();
 
@@ -510,6 +513,21 @@ incidentRecoveryBtn.addEventListener("click", function () {
   renderRecoveryConfirmation(preview);
 });
 
+incidentScope.addEventListener("change", async function () {
+  var version = ++scopePreviewVersion;
+  recoveryConfirmationEl.hidden = true;
+  recoveryConfirmationEl.replaceChildren();
+  recoveryPreviews.incident_window = null;
+  incidentRecoveryBtn.disabled = true;
+  marketNewsRecoveryPreviewEl.textContent = "Loading interval...";
+  var ids = incidentScope.value;
+  var preview = ids ? await sendRuntimeMessage({action:"market_news_recovery_preview", kind:"historical_gaps",
+    source_run_ids:ids.split(",").map(Number)}) : latestIncidentPreview;
+  if (version !== scopePreviewVersion) return;
+  recoveryPreviews.incident_window = normalizeRecoveryPreview("incident_window", preview);
+  renderRecoveryEntryPoints();
+});
+
 resumeRecoveryBtn.addEventListener("click", function () {
   if (!activeRecoveryState || activeRecoveryState.status !== "running") return;
   runRecoveryMessage({
@@ -737,16 +755,32 @@ function initializePopupActionsAndRecovery() {
       kind: "incident_window",
     }),
     sendRuntimeMessage({ action: "market_news_recovery_state" }),
+    sendRuntimeMessage({ action: "market_news_recovery_preview", kind:"historical_gaps" }),
   ]).then(function (values) {
     recoveryPreviews.recorded_failures = normalizeRecoveryPreview(
       "recorded_failures", values[0]
     );
-    recoveryPreviews.incident_window = normalizeRecoveryPreview(
+    latestIncidentPreview = normalizeRecoveryPreview(
       "incident_window", values[1]
     );
+    recoveryPreviews.incident_window = latestIncidentPreview;
+    var gaps = values[3] && values[3].gaps;
+    for (var gap of (Array.isArray(gaps) ? gaps : [])) {
+      var option = document.createElement("option");
+      option.value = gap.source_run_ids.join(",");
+      option.textContent = formatRecoveryDuration(gap) + ": " + formatRecoveryUtc(gap.start_at, true) + " to " + formatRecoveryUtc(gap.end_at, true);
+      incidentScope.appendChild(option);
+    }
+    document.getElementById("incidentScopeStatus").textContent = !Array.isArray(gaps)
+      ? "Earlier intervals unavailable." : gaps.length
+      ? "Up to 8 gaps of at least 1 hour between successful syncs in the last 7 days, longest first. A gap is not proof of missing news."
+      : "No gap of at least 1 hour between successful syncs in the last 7 days.";
     renderRecoveryEntryPoints();
     if (values[2] && values[2].status !== "error") {
       renderRecoveryState(values[2], false);
+    }
+    if (Array.isArray(gaps) && gaps.length && gaps[0].duration_seconds > 86400) {
+      marketNewsRecoveryAdvanced.open = true;
     }
   });
 }
@@ -854,10 +888,11 @@ function isBeyondRoutineCatchup(preview) {
   return Number.isFinite(start) && Number.isFinite(end) && end - start > 24 * 60 * 60 * 1000;
 }
 
-function formatRecoveryUtc(value) {
+function formatRecoveryUtc(value, compact) {
   var date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "unknown time";
-  return date.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  var utc = date.toISOString().slice(0, 16).replace("T", " ");
+  return compact ? utc.slice(5) : utc + " UTC";
 }
 
 function formatRecoveryDuration(interval) {
@@ -885,21 +920,26 @@ function renderIncidentRecoveryPreview(preview) {
   var interval = preview && preview.manifest && preview.manifest.interval;
   if (!preview || preview.status === "error") {
     marketNewsRecoveryPreviewEl.textContent =
-      "Incident-recovery preview is unavailable. No work has started.";
+      preview && preview.error_code === "historical_gap_unavailable"
+        ? "That pair of successful syncs is no longer selectable in the past 7 days. No work has started."
+        : "Incident-recovery preview is unavailable. No work has started.";
     return;
   }
   if (preview.can_start !== true || !interval) {
     marketNewsRecoveryPreviewEl.textContent =
-      "No incident-recovery scope is currently available.";
+      preview.error_code === "window_expired" ? "The last successful sync is older than 7 days. Its interval cannot be started."
+        : "No incident-recovery scope is currently available.";
     return;
   }
   var targetCount = Number.isInteger(preview.target_count) ? preview.target_count : 0;
   var maxRounds = preview.discovery && Number.isInteger(
     preview.discovery.max_list_scroll_rounds
   ) ? preview.discovery.max_list_scroll_rounds : "an unavailable number of";
-  var anchorText = interval.anchor_verified === true
+  var anchorText = preview.manifest.bounds && preview.manifest.bounds.depth_days
+    ? "Both ends are successful syncs; later syncs will not move this interval."
+    : interval.anchor_verified === true
     ? "The start is anchored to the latest derived-complete Market News run."
-    : "No verified healthy anchor exists; the preview is capped and may omit older gaps.";
+    : "No verified healthy anchor. This preview covers the last 167 hours, not a verified outage.";
   marketNewsRecoveryPreviewEl.textContent = "Attempt recovery: " +
     formatRecoveryUtc(interval.start_at) + " to " + formatRecoveryUtc(interval.end_at) +
     " (" + formatRecoveryDuration(interval) + "). " + targetCount +
@@ -920,10 +960,14 @@ function renderRecoveryConfirmation(preview) {
   var maxRounds = preview.discovery && Number.isInteger(
     preview.discovery.max_list_scroll_rounds
   ) ? preview.discovery.max_list_scroll_rounds : 60;
+  var bounds = preview.manifest.bounds || {};
+  var perPass = Number.isInteger(bounds.detail_attempts_per_pass) ? bounds.detail_attempts_per_pass : 80;
   message.textContent = "Attempt " + formatRecoveryUtc(interval.start_at) + " to " +
     formatRecoveryUtc(interval.end_at) + ". This run has " + targetCount +
     " known detail IDs and also performs metadata discovery, with up to " +
-    maxRounds + " list rounds. It does not guarantee that the source can expose the full interval.";
+    maxRounds + " list rounds. Each pass attempts at most " + perPass + " bodies. " +
+    "For larger gaps, you may need to select Resume Active Repair more than once. " +
+    "It does not guarantee that the source can expose the full interval.";
 
   var actions = document.createElement("div");
   actions.className = "recovery-actions";
@@ -965,7 +1009,7 @@ function startMarketNewsRecovery(kind, preview) {
 
 function setRecoveryControlsDisabled(disabled) {
   [quickBtn, fullBtn, backfillBtn, marketNewsBtn, marketNewsCatchupBtn,
-    retryRecordedFailuresBtn, incidentRecoveryBtn, resumeRecoveryBtn, cancelRecoveryBtn]
+    retryRecordedFailuresBtn, incidentScope, incidentRecoveryBtn, resumeRecoveryBtn, cancelRecoveryBtn]
     .forEach(function (button) {
       if (button) button.disabled = disabled;
     });
@@ -985,7 +1029,9 @@ function runRecoveryMessage(payload) {
     } else {
       setRecoveryStatus(
         "error",
-        "Recovery could not start. Check ArkScope System health and try again.",
+        result && result.error_code === "window_expired"
+          ? "The selected start is now older than 7 days. No new run was started."
+          : "Recovery was not completed. Re-open the preview or check ArkScope System health.",
         true
       );
     }
@@ -1013,7 +1059,9 @@ function renderRecoveryState(state, announceActionable) {
       "Run " + runId + " (manifest " + hash +
         ") is resumable. " + (Number.isInteger(activeRecoveryState.pending_detail_count)
           ? activeRecoveryState.pending_detail_count + " details remaining. " : "") +
-        (activeRecoveryState.discovery && !activeRecoveryState.discovery.reached_interval_start
+        (activeRecoveryState.discovery_finished && activeRecoveryState.discovery && !activeRecoveryState.discovery.reached_interval_start
+          ? "List scan ended short of the start; only remaining bodies will be attempted. "
+          : activeRecoveryState.discovery && !activeRecoveryState.discovery.reached_interval_start
           ? "Interval coverage incomplete. " : "") + "Each pass attempts at most 80 details.",
       false
     );
@@ -1021,6 +1069,19 @@ function renderRecoveryState(state, announceActionable) {
   }
   var counts = activeRecoveryState.counts || {};
   var retryable = Number.isInteger(counts.failed_retryable) ? counts.failed_retryable : 0;
+  var discovery = activeRecoveryState.discovery || {};
+  var more = "";
+  if (activeRecoveryState.manifest && activeRecoveryState.manifest.bounds && activeRecoveryState.manifest.bounds.depth_days) {
+    var reasons = {source_bottom:"No older items appeared at the bottom", stable_no_growth:"The list stopped growing",
+      elapsed_limit:"Time limit reached", round_limit:"Scroll limit reached", publication_time_uncertain:"Publication time unknown"};
+    more = " New in interval: " + (discovery.newly_discovered_metadata_count || 0) + "; of these with bodies: " +
+      (discovery.newly_discovered_detail_saved_count || 0) + ". Previously listed items with a newly available body: " +
+      (discovery.existing_metadata_detail_saved_count || 0) + ". Uncertain at boundary: " +
+      (discovery.boundary_unresolved_count || 0) + ".";
+    if (!discovery.reached_interval_start) more += " Partial coverage: " + (reasons[discovery.stop_reason] || "scan incomplete") + ".";
+    if (discovery.unresolved_interval) more += " Unverified: " + formatRecoveryUtc(discovery.unresolved_interval.start_at) +
+      " to " + formatRecoveryUtc(discovery.unresolved_interval.end_at) + ".";
+  }
   reviewRecoveryScopeBtn.hidden = true;
   setRecoveryStatus(
     retryable > 0 || activeRecoveryState.derived_outcome === "degraded" ? "partial" : "success",
@@ -1028,7 +1089,7 @@ function renderRecoveryState(state, announceActionable) {
       ") finished: " + (counts.repaired || 0) + " repaired, " +
       (counts.already_present || 0) + " already present, " +
       (counts.unavailable_at_source || 0) + " unavailable at source, " +
-      retryable + " retryable.",
+      retryable + " retryable." + more,
     retryable > 0 && announceActionable === true
   );
 }

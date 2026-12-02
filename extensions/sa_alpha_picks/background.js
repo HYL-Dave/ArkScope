@@ -2272,6 +2272,8 @@ async function executeMarketNewsRecovery(request) {
     });
   }
   if (!state || state.status === "error" || state.status !== "running") return state;
+  // Starting a different preview must not implicitly resume an older active job.
+  if (state.manifest_hash !== request.manifest_hash) return state;
 
   var manifest = state.manifest;
   if (!manifest || !Array.isArray(manifest.targets)) {
@@ -2282,7 +2284,8 @@ async function executeMarketNewsRecovery(request) {
   try {
     state = await sendMarketNewsRecoveryNative("market_news_recovery_state", {run_id: state.run_id});
     if (!state || state.status !== "running") return state;
-    var needsDiscovery = manifest.kind === "incident_window" && !(state.discovery && state.discovery.reached_interval_start);
+    var needsDiscovery = manifest.kind === "incident_window" && !state.discovery_finished &&
+      !(state.discovery && state.discovery.reached_interval_start);
     if ((state.pending_targets || manifest.targets).length > 0 || needsDiscovery) {
       await cleanupCollectorTabs({ force: true });
       var tab = await managedSaTabs.create({ url: SA_MARKET_NEWS_URL, active: false });
@@ -2290,7 +2293,20 @@ async function executeMarketNewsRecovery(request) {
       await registerCollectorTab(tabId, "market_news_recovery");
     }
     if (needsDiscovery) {
-      var found = await discoverMarketNewsIncident(tabId, manifest);
+      var found = await discoverMarketNewsIncident(tabId, manifest, async function (ids, added) {
+        // Keep receipts from completed batches if a later native save is interrupted.
+        var partial = await sendMarketNewsRecoveryNative("market_news_recovery_checkpoint", {
+          run_id: state.run_id, manifest_hash: state.manifest_hash, news_ids: ids, new_news_ids: added,
+          discovery: {newly_discovered_metadata_count:added.length,newly_discovered_detail_saved_count:0,
+            reached_interval_start:false,stop_reason:"interrupted",
+            unresolved_interval:{start_at:manifest.interval.start_at,end_at:manifest.interval.end_at}},
+        });
+        if (!partial || partial.status !== "running") throw new Error("discovery_checkpoint_failed");
+      }, async function () {
+        var live = await sendMarketNewsRecoveryNative("market_news_recovery_state", {run_id:state.run_id});
+        return !!live && live.status === "running" && live.manifest_hash === state.manifest_hash;
+      });
+      if (!found) return await sendMarketNewsRecoveryNative("market_news_recovery_state", {run_id:state.run_id});
       state = await sendMarketNewsRecoveryNative("market_news_recovery_checkpoint", {
         run_id: state.run_id, manifest_hash: state.manifest_hash,
         news_ids: found.news_ids, new_news_ids: found.new_news_ids || [], discovery: found.discovery,
@@ -2323,7 +2339,7 @@ async function executeMarketNewsRecovery(request) {
         evidence_code: outcome.evidence_code || null,
         attempt_count: attemptCount,
       });
-      if (!state || state.status === "error") return state;
+      if (!state || state.status !== "running") return state;
     }
 
     if (pendingTargets.length > attemptTargets.length) {
@@ -2387,11 +2403,11 @@ async function recoverMarketNewsTarget(tabId, target) {
   }
 }
 
-function publicationDayEnd(item) {
+function publicationDayEnd(item, atStart) {
   if (!item || item.published_precision !== "date" || !/^\d{4}-\d{2}-\d{2}$/.test(item.published_date || "")) return null;
   // Calendar-day boundary, never a fabricated publication instant.
   try {
-    var desired = Date.parse(item.published_date + "T00:00:00Z") + 86400000;
+    var desired = Date.parse(item.published_date + "T00:00:00Z") + (atStart ? 0 : 86400000);
     var formatter = new Intl.DateTimeFormat("en-CA", {timeZone: item.published_timezone,
       year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
     var candidate = desired;
@@ -2415,15 +2431,26 @@ function oldestPublishedAt(items) {
   return oldest;
 }
 
-async function discoverMarketNewsIncident(tabId, manifest) {
+async function discoverMarketNewsIncident(tabId, manifest, onBatch, stillRunning) {
   var interval = manifest.interval;
   var intervalStart = Date.parse(interval.start_at);
   var intervalEnd = Date.parse(interval.end_at);
   var startedAt = Date.now();
-  var knownIds = await getMarketNewsRecentIds(1000);
-  var knownSet = new Set(knownIds);
+  var bounds = manifest.bounds || {};
+  var historical = Number.isInteger(bounds.depth_days);
+  var roundLimit = MARKET_NEWS_INCIDENT_MAX_LIST_SCROLL_ROUNDS;
+  var timeLimit = MARKET_NEWS_INCIDENT_MAX_LIST_ELAPSED_MS;
+  if (historical) {
+    if (!Number.isInteger(bounds.max_list_scroll_rounds) || bounds.max_list_scroll_rounds < 1 ||
+        bounds.max_list_scroll_rounds > 240 || !Number.isInteger(bounds.max_list_elapsed_ms) ||
+        bounds.max_list_elapsed_ms < 1 || bounds.max_list_elapsed_ms > 1500000) throw new Error("manifest_invalid");
+    roundLimit = bounds.max_list_scroll_rounds;
+    timeLimit = bounds.max_list_elapsed_ms;
+  }
+  var knownSet = new Set(historical ? [] : await getMarketNewsRecentIds(1000));
   var discoveredSet = new Set();
   var discoveredItems = [];
+  var unknownTime = false;
   var stableRounds = 0;
   var previousCount = 0;
   var oldestObserved = null;
@@ -2434,6 +2461,7 @@ async function discoverMarketNewsIncident(tabId, manifest) {
   await waitForMarketNewsPageLoad(tabId);
   var ready = await waitForMarketNewsReady(tabId);
   if (!ready.ok) {
+    if (historical && saAcquisitionTask && saAcquisitionTask.stop) throw new SAAcquisition.Stop(saAcquisitionTask.stop);
     return {news_ids: [], new_news_ids: [], discovery: {
       newly_discovered_metadata_count: 0,
       newly_discovered_detail_saved_count: 0,
@@ -2443,11 +2471,13 @@ async function discoverMarketNewsIncident(tabId, manifest) {
     }};
   }
 
-  for (var round = 0; round < MARKET_NEWS_INCIDENT_MAX_LIST_SCROLL_ROUNDS; round++) {
-    if (Date.now() - startedAt >= MARKET_NEWS_INCIDENT_MAX_LIST_ELAPSED_MS) {
+  for (var round = 0; round < roundLimit; round++) {
+    if (Date.now() - startedAt >= timeLimit) {
       stopReason = "elapsed_limit";
       break;
     }
+    if (historical && stillRunning && round % 10 === 0 && !await stillRunning()) return null;
+    if (historical) await inspectSaAccess(tabId);
     var items = await injectMarketNewsScraper(tabId);
     if (!Array.isArray(items)) items = [];
     items.forEach(function (item) {
@@ -2455,13 +2485,18 @@ async function discoverMarketNewsIncident(tabId, manifest) {
         return;
       }
       discoveredSet.add(item.news_id);
+      var last = oldestPublishedAt([item]);
+      if (last !== null && (oldestObserved === null || last < oldestObserved)) oldestObserved = last;
+      if (historical) {
+        var dateOnly = item.published_precision === "date";
+        var first = dateOnly ? publicationDayEnd(item, true) : last;
+        if (first === null || last === null) { unknownTime = true; return; }
+        if (first > intervalEnd || (dateOnly ? last <= intervalStart : last < intervalStart)) return;
+      }
       discoveredItems.push(item);
     });
-    var roundOldest = oldestPublishedAt(items);
-    if (roundOldest !== null && (oldestObserved === null || roundOldest < oldestObserved)) {
-      oldestObserved = roundOldest;
-    }
-    if (oldestObserved !== null && oldestObserved <= intervalStart) {
+    // Exact timestamps can tie across pages. A historical run must see past the inclusive start.
+    if (oldestObserved !== null && (historical ? oldestObserved < intervalStart : oldestObserved <= intervalStart)) {
       reachedStart = true;
       stopReason = "window_start_reached";
       break;
@@ -2483,30 +2518,45 @@ async function discoverMarketNewsIncident(tabId, manifest) {
       MARKET_NEWS_PROFILES.backfill.listScrollSettleMaxMs
     ));
     var scrollEvidence = scroll[0] && scroll[0].result || {};
-    if (items.length <= previousCount) stableRounds++;
+    if (discoveredSet.size <= previousCount) stableRounds++;
     else stableRounds = 0;
-    previousCount = items.length;
+    previousCount = discoveredSet.size;
     if (stableRounds >= MARKET_NEWS_INCIDENT_STABLE_ROUNDS) {
       stopReason = scrollEvidence.at_bottom ? "source_bottom" : "stable_no_growth";
       break;
     }
   }
 
-  if (discoveredItems.length > 0) {
+  var newIds = [];
+  var batchSize = historical ? 50 : Math.max(1, discoveredItems.length);
+  for (var offset = 0; offset < discoveredItems.length; offset += batchSize) {
+    if (historical && stillRunning && !await stillRunning()) return null;
+    var batch = discoveredItems.slice(offset, offset + batchSize);
     var metadataSave = await sendNativeMessage2({
       action: "save_market_news",
-      items: discoveredItems,
+      items: batch,
+      ...(historical ? {return_inserted_ids: true} : {}),
       detail_current_limit: 0,
       detail_backfill_limit: 0,
     });
-    if (!metadataSave || metadataSave.status !== "ok" || metadataSave.saved !== discoveredItems.length) {
+    if (!metadataSave || metadataSave.status !== "ok" || metadataSave.saved !== batch.length) {
       throw new Error("metadata_save_failed");
+    }
+    if (historical) {
+      var savedIds = new Set(batch.map(function (item) { return item.news_id; }));
+      var inserted = metadataSave.inserted_news_ids;
+      if (!Array.isArray(inserted) || new Set(inserted).size !== inserted.length ||
+          inserted.some(function (id) { return !savedIds.has(id); })) throw new Error("metadata_save_failed");
+      newIds.push(...inserted);
+      if (onBatch && offset + batchSize < discoveredItems.length) await onBatch(Array.from(savedIds), inserted);
+    } else {
+      batch.forEach(function (item) { if (!knownSet.has(item.news_id)) newIds.push(item.news_id); });
     }
   }
 
-  if (discoveredItems.some(function (item) { return item.published_precision === "unknown"; })) {
+  if (unknownTime || discoveredItems.some(function (item) { return item.published_precision === "unknown"; })) {
     reachedStart = false;
-    stopReason = "interrupted";
+    stopReason = historical ? "publication_time_uncertain" : "interrupted";
     oldestObserved = null;
   }
 
@@ -2514,8 +2564,8 @@ async function discoverMarketNewsIncident(tabId, manifest) {
     ? intervalEnd
     : Math.min(intervalEnd, Math.max(intervalStart, oldestObserved));
   return {news_ids: discoveredItems.map(function (item) { return item.news_id; }),
-    new_news_ids: discoveredItems.filter(function (item) { return !knownSet.has(item.news_id); }).map(function (item) { return item.news_id; }), discovery: {
-    newly_discovered_metadata_count: discoveredItems.filter(function (item) { return !knownSet.has(item.news_id); }).length,
+    new_news_ids: newIds, discovery: {
+    newly_discovered_metadata_count: newIds.length,
     newly_discovered_detail_saved_count: 0,
     reached_interval_start: reachedStart,
     stop_reason: stopReason,

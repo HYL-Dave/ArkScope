@@ -596,7 +596,9 @@
     <button id="retryRecordedFailuresBtn" type="button" hidden>Retry Recorded Failures</button>
     <details id="marketNewsRecoveryAdvanced">
       <summary>Advanced recovery tools</summary>
-      <p class="section-note">Use incident recovery only after a gap longer than the routine 24-hour catch-up window.</p>
+      <label for="incidentScope">Market News recovery interval (UTC)</label>
+      <select id="incidentScope" style="width:100%"><option value="">Since the latest successful sync</option></select>
+      <p id="incidentScopeStatus" class="section-note" role="status"></p>
       <p id="marketNewsRecoveryPreview" class="section-note">No incident-recovery scope is currently available.</p>
       <div class="recovery-actions">
         <button id="incidentRecoveryBtn" type="button">Recover Missed News</button>

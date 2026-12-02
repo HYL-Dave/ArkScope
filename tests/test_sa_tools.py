@@ -1052,13 +1052,16 @@ class TestDataAccessMarketNews:
             "123", "# Headline\n\nBody"
         )
 
-    def test_market_news_rows_by_exact_ids_ignore_age_and_return_only_manifest_fields(
+    def test_recovery_rows_by_exact_ids_ignore_age_and_return_publication_bounds_without_content(
         self, tmp_path, monkeypatch
     ):
         dal = self._recovery_dal(tmp_path, monkeypatch)
-        self._insert_recovery_news(
-            dal, "very-old", "2020-01-01T00:00:00+00:00"
-        )
+        dal._backend.upsert_sa_market_news([{
+            "news_id": "very-old", "url": "https://seekingalpha.com/news/very-old",
+            "title": "Fixture title", "published_precision": "date", "published_source": "card_date",
+            "published_date": "2000-04-10", "published_timezone": "UTC",
+            "published_observed_at": "2000-04-12T12:00:00Z",
+        }])
         self._insert_recovery_news(
             dal, "recent", "2026-07-25T00:00:00+00:00", body="# Saved"
         )
@@ -1067,19 +1070,21 @@ class TestDataAccessMarketNews:
             ["recent", "very-old", "not-present"]
         )
 
-        assert [row["news_id"] for row in rows] == ["recent", "very-old"]
-        assert rows[0] == {
+        assert rows == [{
             "news_id": "recent",
             "pathname": "/news/recent",
             "published_at": "2026-07-25T00:00:00+00:00",
+            "published_window_start": None,
+            "published_window_end": None,
             "body_present": True,
-        }
-        assert set().union(*(row.keys() for row in rows)) == {
-            "news_id",
-            "pathname",
-            "published_at",
-            "body_present",
-        }
+        }, {
+            "news_id": "very-old",
+            "pathname": "/news/very-old",
+            "published_at": None,
+            "published_window_start": "2000-04-10T00:00:00+00:00",
+            "published_window_end": "2000-04-11T00:00:00+00:00",
+            "body_present": False,
+        }]
 
     def test_market_news_body_presence_readback_is_exact_for_frozen_ids(
         self, tmp_path, monkeypatch

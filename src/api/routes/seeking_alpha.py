@@ -127,7 +127,7 @@ class _RecoveryRequest(BaseModel):
 
 
 class MarketNewsRecoveryPreviewRequest(_RecoveryRequest):
-    kind: Literal["recorded_failures", "incident_window"]
+    kind: Literal["recorded_failures", "incident_window", "historical_gaps"]
     source_run_ids: Optional[List[int]] = None
 
 
@@ -172,8 +172,8 @@ class MarketNewsRecoveryCancelRequest(_RecoveryRequest):
     manifest_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
-def _recovery_service(dal: Any) -> MarketNewsRecoveryService:
-    return MarketNewsRecoveryService(dal, get_job_runs_store(dal))
+def _recovery_service(dal: Any, *, existing_only: bool = False) -> MarketNewsRecoveryService:
+    return MarketNewsRecoveryService(dal, get_job_runs_store(dal, existing_only=existing_only))
 
 
 def _recovery_error(exc: MarketNewsRecoveryError) -> HTTPException:
@@ -455,6 +455,8 @@ def market_news_recovery_preview(
     """Build a read-only, immutable repair manifest preview."""
 
     try:
+        if request.kind == "historical_gaps":
+            return _recovery_service(dal, existing_only=True).historical_gaps(request.source_run_ids)
         service = _recovery_service(dal)
         if request.kind == "incident_window":
             if request.source_run_ids is not None:
@@ -473,7 +475,9 @@ def market_news_recovery_start(
     """Atomically start one repair or return the actual running manifest."""
 
     try:
-        return _recovery_service(dal).start(request.manifest, request.manifest_hash)
+        bounds = request.manifest.get("bounds")
+        historical = isinstance(bounds, dict) and "depth_days" in bounds
+        return _recovery_service(dal, existing_only=historical).start(request.manifest, request.manifest_hash)
     except MarketNewsRecoveryError as exc:
         raise _recovery_error(exc) from exc
 

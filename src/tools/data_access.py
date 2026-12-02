@@ -696,6 +696,7 @@ class DataAccessLayer:
         items: List[Dict],
         detail_current_limit: int | None = None,
         detail_backfill_limit: int = 0,
+        *, return_inserted_ids: bool = False,
     ) -> Dict[str, Any]:
         """Persist recent Seeking Alpha market-news metadata."""
         normalized = [
@@ -703,7 +704,9 @@ class DataAccessLayer:
             for item in items
             if (item.get("url") or item.get("title"))
         ]
-        saved = self._backend.upsert_sa_market_news(normalized)
+        inserted_ids: list[str] = []
+        saved = (self._backend.upsert_sa_market_news(normalized, inserted_ids=inserted_ids)
+                 if return_inserted_ids else self._backend.upsert_sa_market_news(normalized))
         current_ids = [item["news_id"] for item in normalized if item.get("news_id")]
         current_limit = detail_current_limit
         if current_limit is None:
@@ -738,6 +741,7 @@ class DataAccessLayer:
             "need_detail": need_detail,
             "need_detail_current": need_detail_current,
             "need_detail_backfill": need_detail_backfill,
+            **({"inserted_news_ids": inserted_ids} if return_inserted_ids else {}),
         }
 
     def get_sa_market_news(

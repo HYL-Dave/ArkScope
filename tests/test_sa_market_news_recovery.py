@@ -222,7 +222,7 @@ def test_incident_preview_uses_latest_derived_complete_anchor(tmp_path):
     assert preview["source_run_id"] is not None
 
 
-def test_incident_preview_caps_at_168_hours_or_marks_missing_anchor_unverified(tmp_path):
+def test_incident_preview_refuses_expired_anchor_or_gives_unverified_scope_time_to_confirm(tmp_path):
     service, store = _service(tmp_path)
     _record_extension_run(
         store,
@@ -235,13 +235,16 @@ def test_incident_preview_caps_at_168_hours_or_marks_missing_anchor_unverified(t
         finished_at="2026-07-01T00:00:00+00:00",
     )
     capped = service.preview_incident()
-    assert capped["manifest"]["interval"]["start_at"] == "2026-07-18T12:00:00+00:00"
-    assert capped["manifest"]["interval"]["anchor_verified"] is True
+    assert capped["can_start"] is False
+    assert capped["error_code"] == "window_expired"
+    assert not capped.get("manifest")
 
     empty_service, _ = _service(tmp_path / "empty")
     unverified = empty_service.preview_incident()
-    assert unverified["manifest"]["interval"]["start_at"] == "2026-07-18T12:00:00+00:00"
+    assert unverified["manifest"]["interval"]["start_at"] == "2026-07-18T13:00:00+00:00"
     assert unverified["manifest"]["interval"]["anchor_verified"] is False
+    empty_service._now = lambda: NOW.replace(minute=10)
+    assert empty_service.start(unverified["manifest"], unverified["manifest_hash"])["status"] == "running"
 
 
 def test_preview_separates_known_detail_targets_from_unknown_metadata_gap(tmp_path):

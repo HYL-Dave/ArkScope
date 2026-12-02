@@ -36,6 +36,9 @@ function responseFor(message) {
     return clone(fixture.actionLimits || {status: "error", error_code: "not_configured"});
   }
   if (message.action === "market_news_recovery_preview") {
+    if (message.kind === "historical_gaps") {
+      return clone(message.source_run_ids ? fixture.gapPreview : {status:"ok", gaps:fixture.gaps || []});
+    }
     const previews = fixture.previews || {};
     return clone(previews[message.kind] || {status: "no_work", can_start: false, target_count: 0});
   }
@@ -491,6 +494,20 @@ async function runPopup() {
       await settle();
     } else if (scenario === "click_retry") {
       dom.window.document.getElementById("retryRecordedFailuresBtn")?.click();
+      await settle();
+    } else if (scenario.startsWith("history_")) {
+      const doc = dom.window.document;
+      const select = doc.getElementById("incidentScope");
+      select.selectedIndex = 1;
+      select.dispatchEvent(new dom.window.Event("change"));
+      await settle();
+      doc.getElementById("incidentRecoveryBtn").click();
+      await settle();
+      if (scenario === "history_change") {
+        select.selectedIndex = 0;
+        select.dispatchEvent(new dom.window.Event("change"));
+      }
+      if (scenario === "history_confirm") doc.querySelector('[data-action="confirm-recovery"]').click();
       await settle();
     } else if (scenario === "click_incident") {
       dom.window.document.getElementById("incidentRecoveryBtn")?.click();

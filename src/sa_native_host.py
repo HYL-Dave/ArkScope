@@ -695,6 +695,7 @@ def _handle_save_market_news(dal, msg):
             items,
             detail_current_limit=detail_current_limit,
             detail_backfill_limit=detail_backfill_limit,
+            **({"return_inserted_ids": True} if msg.get("return_inserted_ids") is True else {}),
         )
         if _native_save_result_failed(result):
             return _native_save_failure()
@@ -1443,6 +1444,16 @@ def _handle_market_news_recovery_action(action, msg):
             "status": "error",
             "error_code": "invalid_sidecar_response",
         }
+    except _SidecarPostError as exc:
+        http_error = exc.__cause__
+        if isinstance(http_error, urllib.error.HTTPError) and http_error.code in (400, 409):
+            try:
+                code = json.loads(http_error.read(1024))["detail"]["code"]
+                if code in ("window_expired", "historical_gap_unavailable"):
+                    return {"status": "error", "error_code": code}
+            except (ValueError, TypeError, KeyError, OSError):
+                pass
+        return {"status": "error", "error_code": "sidecar_unavailable"}
     except Exception:
         return {"status": "error", "error_code": "sidecar_unavailable"}
 

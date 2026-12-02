@@ -772,12 +772,12 @@ _REVIEWED = {
     # only sqlite_master type=index/trigger entries. CREATE does not execute
     # trigger bodies; source-defined trigger bodies remain inventoried.
     "src.service.job_runs_store._upgrade_deferred_status": {
-        "6a1dff2e4c07e010c533d32ecc313b668999f9d06807e3985a72f99b1febbf5d",
-        "ff91032943c54cd1c0845acdef5a96c988dd13a7eecd33f0ad9ab71ce01982eb",
+        "75a59b728006aec06d350afd69fd824a67e109126ddd0d858a214d2c9e3a0b47",
+        "ed07a367f1c1a3772c537e3db177507374be1ea64a715c3214f6a2aefc4e7565",
     },
     # Literal _SQLITE_SCHEMA.split(";"): CREATE TABLE/INDEX job_runs only.
     "src.service.job_runs_store.JobRunsLocalStore._ensure_schema": {
-        "9782d5f84e73c8ff7bbe403d63b287cecf9224663daf7ba7abf9432691aad568",
+        "5129987881cdfe9d45744994f6b8f5270811cc4dbc4cf44986bff1344bf35c92",
     },
     # V1 and current identity maps are local CREATE TABLE/INDEX definitions.
     # ticker_identity_links is a different table, never the SA link target.
@@ -793,7 +793,7 @@ _REVIEWED = {
     # reviewed source proof. Filters remain bound, joins/order are fixed choices.
     # Rechecked after unrelated article planning changes in the caller module.
     "src.tools.backends.sqlite_backend.SqliteBackend.query_news_feed": {
-        "22b1b98d8a9b8ba216243e202a1ecfafbd3212b6f3488561898971701a5494b5",
+        "c016e103a694fc7290b30fb7ad224315a4ba4aaae8409dbc9c5ee853b7ef1a71",
     },
     # No src callers at the frozen baseline. Empty caller set is pinned;
     # any new caller (including unknown SQL) invalidates this disposition.

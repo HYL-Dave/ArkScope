@@ -791,7 +791,7 @@ class SACaptureBackend(LocalMarketBackend):
     # Market news
     # ================================================================
 
-    def upsert_sa_market_news(self, items: list) -> int:
+    def upsert_sa_market_news(self, items: list, *, inserted_ids: list[str] | None = None) -> int:
         """Batch upsert market-news metadata in per-item transactions.
 
         Earlier items persist if a later item fails. Conflicts update metadata
@@ -872,6 +872,8 @@ class SACaptureBackend(LocalMarketBackend):
                             [(row["id"], t) for t in tickers],
                         )
                 conn.commit()
+                if inserted_ids is not None and existing is None:
+                    inserted_ids.append(item["news_id"])
                 count += 1
         except Exception as e:
             try:
@@ -1057,9 +1059,12 @@ class SACaptureBackend(LocalMarketBackend):
             conn = self._sa_recovery_read()
             try:
                 ids_query, ids_params = text_ids_query(conn, ordered_ids)
+                fields = news_publication.PublicationSQL(conn).fields
                 rows = conn.execute(
                     f"""
                     SELECT news_id, url, published_at,
+                           {fields['published_window_start']} AS published_window_start,
+                           {fields['published_window_end']} AS published_window_end,
                            CASE WHEN body_markdown IS NOT NULL
                                       AND trim(body_markdown) <> '' THEN 1 ELSE 0 END
                                AS body_present
@@ -1076,6 +1081,8 @@ class SACaptureBackend(LocalMarketBackend):
                     "news_id": news_id,
                     "pathname": _market_news_recovery_pathname(by_id[news_id]["url"]),
                     "published_at": by_id[news_id]["published_at"],
+                    "published_window_start": by_id[news_id]["published_window_start"],
+                    "published_window_end": by_id[news_id]["published_window_end"],
                     "body_present": bool(by_id[news_id]["body_present"]),
                 }
                 for news_id in ordered_ids
