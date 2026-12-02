@@ -342,17 +342,17 @@ verification dates elsewhere in this catalog.
 | **connected_via** | No current request path. The generic tools, lifecycle adapter/route/UI, reducer, dependency, and runtime configuration were removed together. |
 | **asset_classes** | Historical web/world search evidence only. |
 | **data_types** | Previously keyword search and URL extraction; no current product command emits new Tavily evidence. |
-| **history_depth** | Existing stored history remains readable; no new fetches. |
+| **history_depth** | No new fetches. If a pre-migration store contains Tavily runs or evidence, stop for an explicit data decision; do not convert or discard those rows. |
 | **latency** | Not applicable. |
 | **streaming** | `none` (request/response fetch). |
 | **cost** | No current runtime spend. Historical pricing is not a current product contract. |
 | **auth/config** | None in tracked current configuration. User-owned untracked secret cleanup is a separate action. |
 | **limits** | Not applicable. |
-| **known_quirks** | The lifecycle schema retains the literal adapter value solely so any historical rows remain valid and inspectable; retention is not a live capability. |
+| **known_quirks** | The old V1 schema listed Tavily. The current investigation-run schema accepts only the manual adapter; manual evidence and browser-based research remain separate capabilities. |
 | **best_for** | No current use. Future general search is provider-neutral hosted-adapter work and remains optional/fallback. |
 | **not_good_for** | Any structured fact already available from SEC, IBKR, local news, or another source-specific provider. |
 | **verified_at** | 2026-08-24 retirement. |
-| **source_links** | `docs/superpowers/plans/2026-08-24-tavily-retirement.md`; Git history for removed implementation. |
+| **source_links** | [Retirement contract](../superpowers/specs/2026-08-24-trusted-lifecycle-automation-design.md#14-tavily-disposition); [investigation schema](../../src/security_lifecycle_schema.py). |
 | **app_settings_fields** | None. |
 
 ---

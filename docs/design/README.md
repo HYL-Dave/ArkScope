@@ -70,12 +70,15 @@ its row here in the same commit. Git history is the recovery record.
 |---|---|---|
 | `P0_1_FULL_V1_SPEC.md` | **Replay Harness Spec** | Dual-provider replay safety net (`tests/test_replay_fixtures.py`) that protects refactors. |
 | `P1_4_SPEC.md` | **Context Compression Spec** | In-prompt compression + on-disk retention; agent long-context foundation. |
-| `MULTI_FACTOR_SIGNAL_DETECTION.md` | **Multi-Factor Signal Detection** | Historical design record; implementation retired, future Signals requires new research gates. |
 
 ## DECISION records
 | File | Read as | One-line |
 |---|---|---|
 | `P1_5_S3_OSS_SPIKE_DECISION.md` | **System Health Dashboard Decision** | Why not sqladmin/Superset; repositioned to a small ops/health view *inside* the workbench. |
+
+The multi-factor Signals engine, its agent tool and its factor-rank API are retired.
+Any future Signals feature needs new research and validation, not a restart of the old design.
+The [retirement tests](../../tests/test_legacy_score_retirement.py) guard the tool boundary.
 
 ## DEFERRED (v2) / PAUSED
 | File | Read as | Status | One-line |

@@ -104,7 +104,7 @@ and distribution work are not inferred complete from an old checklist.
 
 | Document | Reason |
 | --- | --- |
-| [plans/2026-08-24-tavily-retirement.md](../superpowers/plans/2026-08-24-tavily-retirement.md) | Provider catalog:350 still names this as its retirement source; unchecked template does not prove unfinished work, but retain this direct current-guide authority until that source is deliberately replaced. |
+| [Tavily retirement contract](../superpowers/specs/2026-08-24-trusted-lifecycle-automation-design.md#14-tavily-disposition) | The [provider catalog](../design/ARKSCOPE_PROVIDER_CATALOG.md) points to the retained disposition and current schema. The superseded construction checklist is not a migration procedure. |
 | [plans/2026-09-03-desktop-distribution-foundation.md](../superpowers/plans/2026-09-03-desktop-distribution-foundation.md) | Required unfinished prerequisite of packaged sandbox; desktop package still only exposes source-tree electron start, not the planned native four-platform artifact pipeline. |
 | [plans/2026-09-03-packaged-python-analysis-sandbox.md](../superpowers/plans/2026-09-03-packaged-python-analysis-sandbox.md) | 48 unchecked tasks, required distribution dependency, and current tool catalog still withholds execute_python_analysis. Do not treat closed child environment as an OS sandbox. |
 | [plans/2026-09-05-lifecycle-terminal-membership-completion.md](../superpowers/plans/2026-09-05-lifecycle-terminal-membership-completion.md) | Latest-operational-result record and required tracking-design reference define terminal membership versus successor handling; no blanket SEC/lifecycle retirement. |
