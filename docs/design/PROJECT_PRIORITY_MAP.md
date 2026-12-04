@@ -75,6 +75,24 @@ points as well as imports before moving a module or declaring it unused.
 Each candidate builds on the previous tree. Do not delete or migrate existing
 data as part of code retirement. Move other source directories only afterward.
 
+**Planned research views (not delivered by tool registration):**
+
+- **Option chains:** defer this work until the operator has an additional
+  market-data subscription. An IBKR adapter or an AI subscription is not the
+  missing feed. No purchase or live entitlement test is part of this cleanup.
+- **Earnings reactions:** start from analysis of the reported results, such as
+  earnings commentary on Seeking Alpha when available. Keep the source, date
+  and reporting period with each interpretation. Separate what the company
+  reported from how a source interpreted it. A price move, if shown, is a
+  separate observation, not a substitute for the analysis. Do not build this
+  workflow around raw SEC filings or fetch them as a fallback.
+- **Portfolio analysis:** combining quantitative methods with research
+  intelligence is a direction, not a specification. The questions, inputs and
+  metrics are still open; existing portfolio calculations do not define them.
+
+These product goals remain open regardless of whether unverified AI entry
+points are withdrawn. This note does not authorize merging the tool removals.
+
 **After correctness:** comparable financials across sources; separate reading
 and judgment model/effort choices; portable, versioned personal preferences;
 then a recoverable service usable without the desktop via a LAN browser or a
