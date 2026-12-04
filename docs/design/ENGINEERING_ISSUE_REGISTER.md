@@ -288,15 +288,9 @@ Each entry records:
   stale close into valuation output and persist the result in the 90-day
   financial cache without exposing price age or provenance.
 - `evidence`:
-  - `src/tools/analysis_tools.py:598-692` calls
-    `FinancialMetricsCalculator.get_metrics_dict()` on a cache miss and uses
-    its market-cap result;
-  - `data_sources/financial_metrics_calculator.py:983-1040` calculates market
-    cap from `_get_current_price_ibkr()` when the historical fundamentals
-    snapshot lacks market cap;
-  - `data_sources/financial_metrics_calculator.py:44-97` selects the newest
-    matching file under `data/prices/15min` or `data/prices/hourly`, returns
-    its final close, and labels it current without a freshness test; and
+  - the former detailed calculation path used the last historical CSV close on
+    a cache miss, without checking freshness; market cap and its dependent
+    ratios could then be cached as current. This path has been retired;
   - the 2026-07-31 read-only census found 225 15-minute CSVs for 150 tickers
     with a global latest timestamp of `2026-07-02T10:15:00-04:00`;
   - the 2026-08-01 consumer census found that the former peer-ranking tool,

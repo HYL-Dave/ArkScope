@@ -58,6 +58,13 @@ def test_read_cached_sec_fundamentals_uses_local_market_store():
     assert backend._market.calls == [key]
 
 
+def test_local_market_cache_returns_none_for_an_unknown_key(tmp_path):
+    from src.tools.backends.local_market_backend import LocalMarketBackend
+
+    backend = LocalMarketBackend(market_db=str(tmp_path / "market_data.db"))
+    assert backend.get_financial_cache("metrics_TEST_annual") is None
+
+
 def test_read_cached_sec_fundamentals_returns_empty_on_miss():
     result, negative = read_cached_sec_fundamentals(_LocalMarketBackend({}), "MSFT")
     assert result is None

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from src.tools.schemas import DetailedFinancials, FundamentalsResult
+from src.tools.schemas import FundamentalsResult
 
 
 @pytest.fixture
@@ -67,12 +67,6 @@ def test_comparison_copy_matches_its_supported_sources():
     assert sources.items["enum"] == ["seeking_alpha", "financial_datasets"]
     assert "SA" in tool.description and "Financial Datasets" in tool.description
     assert "SEC" not in tool.description
-
-
-def test_legacy_detailed_schema_does_not_promise_an_active_operation():
-    description = DetailedFinancials.model_json_schema()["description"]
-    assert "legacy" in description.lower()
-    assert "not an active research tool" in description
 
 
 def test_old_formula_reference_points_to_current_financial_contract():

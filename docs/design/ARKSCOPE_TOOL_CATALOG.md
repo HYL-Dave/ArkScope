@@ -168,8 +168,8 @@ its portable Python-analysis level does not imply terminal or workspace access.
 - Use [the common financial read](../../src/tools/analysis_tools.py) for Seeking
   Alpha or Financial Datasets statements. `freshness="stored"` does not acquire;
   a fiscal period is not the time the observation was captured. Read the source,
-  period and gaps in the result. The detailed-valuation and peer-ranking tools
-  do not call the valuation price selector or fall back to another provider.
+  period and gaps in the result. Detailed valuation and peer ranking are not
+  offered by this tool, and missing data does not authorize a provider fallback.
   See [reuse](../superpowers/plans/2026-09-21-local-data-reuse.md)
   and [paid governance](../superpowers/plans/2026-09-20-source-read-governance.md).
 - Current quotes separate `price_basis`, `market_data_type`, price `timestamp`

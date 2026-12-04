@@ -23,8 +23,7 @@ the original FD implementation plan is a [historical record](../../maintenance/P
 - `tests/test_current_quote_tools.py` covers a last-trade fixture, local bars,
   unavailable Gateway and strict source selection. It does not cover close-only,
   delayed/frozen/unknown mode, missing/old timestamps or entitlement refusal.
-- `src/valuation_price.py` deliberately selects a completed-session local bar.
-  It is a different price basis, not an implementation of a current quote.
+- A completed-session local bar is a different price basis, not a current quote.
 
 ## Bounded Implementation Contract
 

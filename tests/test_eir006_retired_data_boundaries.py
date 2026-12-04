@@ -44,7 +44,6 @@ _REWIRED_CURRENT = {
     "src/tools/registry.py",
 }
 _RETIRED_CURRENT = {
-    "data_sources/financial_metrics_calculator.py",
     "src/daily_update.py",
 }
 _LOW_LEVEL_CURRENT = {
@@ -73,9 +72,7 @@ _TEST_FIXTURES = {
     "tests/test_data_access.py",
     "tests/test_data_coverage_tools.py",
     "tests/test_common_financial_coverage.py",
-    "tests/test_detailed_financials.py",
     "tests/test_eir006_retired_data_boundaries.py",
-    "tests/test_financial_metrics_calculator.py",
     "tests/test_job_runs.py",
     "tests/test_legacy_score_retirement.py",
     "tests/test_market_data_admin.py",

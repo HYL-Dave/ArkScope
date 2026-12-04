@@ -1,10 +1,7 @@
 """Raw CompanyFacts must survive period/debt selection before ratios are allowed."""
 
-from dataclasses import asdict
-
 import pytest
 
-from data_sources.financial_metrics_calculator import FinancialMetricsCalculator
 from data_sources.sec_edgar_financials import SECEdgarFinancials
 from src.fundamentals.cache import validate_positive_annual_sec_payload
 from src.tools.analysis_tools import _build_result_from_statements
@@ -28,11 +25,7 @@ def results(sec, period="annual"):
     cash = sec.get_cash_flow_statement("TEST", years=2, period=period)
     cold = _build_result_from_statements("TEST", "sec_edgar", income, balance, cash)
     warm = validate_positive_annual_sec_payload(cold.model_dump(), ticker="TEST")
-    calc = FinancialMetricsCalculator.__new__(FinancialMetricsCalculator)
-    calc.ticker, calc.years_for_growth = "TEST", 2
-    calc._income_statements, calc._balance_sheets, calc._cash_flow_statements = (
-        [asdict(row) for row in rows] for rows in (income,balance,cash))
-    return cold, warm, calc
+    return cold, warm
 
 
 @pytest.mark.parametrize("long_term", [True, False])
@@ -42,43 +35,40 @@ def test_overlapping_debt_concepts_never_become_total_debt(long_term):
         "LongTermDebtCurrent":[entry(10)], "LongTermDebtNoncurrent":[entry(70)]}
     if long_term:
         concepts["LongTermDebt"] = [entry(80)]
-    cold, warm, calc = results(extractor(concepts))
+    cold, warm = results(extractor(concepts))
     assert cold.debt_to_equity == warm.debt_to_equity == 1
-    assert calc.get_leverage_metrics()["debt_to_equity"] == 1
 
 
 def test_partial_current_debt_components_are_not_a_complete_total():
-    cold, warm, calc = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
+    cold, warm = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
         "CommercialPaper":[entry(20)], "LongTermDebtNoncurrent":[entry(70)]}))
     assert cold.debt_to_equity is None and warm.debt_to_equity is None
-    assert calc.get_leverage_metrics()["debt_to_equity"] is None
 
 
 def test_cumulative_only_quarters_are_not_quarter_over_quarter_growth():
     revenue = [entry(100*i, start="2025-01-01", end=end, fp=f"Q{i}", form="10-Q")
                for i,end in enumerate(["2025-03-31","2025-06-30","2025-09-30"],1)]
     assets = [entry(200, end=row["end"], fp=row["fp"], form="10-Q") for row in revenue]
-    cold, warm, _ = results(extractor({"Assets":assets,"Revenues":revenue}), "quarterly")
+    cold, warm = results(extractor({"Assets":assets,"Revenues":revenue}), "quarterly")
     assert cold.income_statements[0].data.get("revenue") is None
     assert cold.revenue_growth is None and warm.revenue_growth is None
 
 
 def test_comparative_income_cannot_be_relabeled_with_current_balance_year():
-    cold, warm, calc = results(extractor({
+    cold, warm = results(extractor({
         "NetIncomeLoss":[entry(10, start="2024-01-01", end="2024-12-31", fy=2025)],
         "Assets":[entry(200)], "StockholdersEquity":[entry(100)]}))
     assert cold.roe is None and warm.roe is None
-    assert calc.get_profitability_metrics().get("return_on_equity") is None
 
 
 def test_valid_current_fact_period_remains_usable_and_survives_cache():
-    cold, warm, calc = results(extractor({"Revenues":[entry(100,start="2025-01-01")],
+    cold, warm = results(extractor({"Revenues":[entry(100,start="2025-01-01")],
         "NetIncomeLoss":[entry(10,start="2025-01-01")], "Assets":[entry(200)], "StockholdersEquity":[entry(100)]}))
-    assert cold.roe == warm.roe == calc.get_profitability_metrics()["return_on_equity"] == 0.1
+    assert cold.roe == warm.roe == 0.1
 
 
 def test_unversioned_warm_sec_statements_do_not_bypass_input_guards():
-    cold, _, _ = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
+    cold, _ = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
         "NetIncomeLoss":[entry(10,start="2025-01-01")]}))
     payload = cold.model_dump()
     for name in ("income_statements","balance_sheet","cash_flow_statements"):
@@ -90,14 +80,14 @@ def test_unversioned_warm_sec_statements_do_not_bypass_input_guards():
 
 
 def test_cashflow_without_capex_is_not_free_cashflow():
-    cold, warm, _ = results(extractor({"Assets":[entry(200)],
+    cold, warm = results(extractor({"Assets":[entry(200)],
         "NetCashProvidedByUsedInOperatingActivities":[entry(30,start="2025-01-01")]}))
     assert cold.free_cash_flow is None and warm.free_cash_flow is None
 
 
 @pytest.mark.parametrize("start", [None, "2025-12-31", "2026-01-01", "2024-01-01"])
 def test_annual_income_requires_a_valid_annual_duration(start):
-    cold, warm, _ = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
+    cold, warm = results(extractor({"Assets":[entry(200)], "StockholdersEquity":[entry(100)],
         "NetIncomeLoss":[entry(10,start=start)]}))
     assert cold.roe is None and warm.roe is None
 
@@ -108,7 +98,7 @@ def test_unknown_currency_is_not_read_as_usd_and_share_units_are_preserved():
     concepts["NetIncomeLoss"] = {"units":{"EUR":[entry(10,start="2025-01-01")]}}
     concepts["EarningsPerShareBasic"] = {"units":{"USD/shares":[entry(2,start="2025-01-01")]}}
     concepts["CommonStockSharesOutstanding"] = {"units":{"shares":[entry(50)]}}
-    cold, warm, _ = results(sec)
+    cold, warm = results(sec)
     assert cold.roe is None and warm.roe is None
     assert cold.income_statements[0].data["earnings_per_share"] == 2
     assert cold.balance_sheet[0].data["outstanding_shares"] == 50

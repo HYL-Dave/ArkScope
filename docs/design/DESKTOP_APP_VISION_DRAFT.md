@@ -227,7 +227,7 @@ review 對照 canonical docs 找出的衝突，**已逐條對 SPEC 驗證屬實*
 - `data_sources/polygon_source.py` + `src/market_data_direct.py` - 現行價格 transport
 - `src/news_clients/finnhub.py`、`src/news_clients/polygon.py` + `data_sources/finnhub_calendar_client.py` - 現行新聞 fetch/parse 與財報日曆；舊 collector CLI 已移除，收集由排程與 `src.daily_update` 負責
 - `data_sources/lifecycle_provider_census_transport.py` + `src/security_lifecycle_provider_scan.py` - 保留 EODHD lifecycle census 與現行金鑰路徑
-- `data_sources/financial_datasets_client.py` + `financial_metrics_calculator.py` — SEC→FD fallback 鏈，已本地快取，符合 vault 故事
+- 共用財報讀取可用已存的 SA 或 Financial Datasets 報表；缺資料不代表可以自動切換付費來源。
 
 **Tools（右側 Evidence panel 的後端）**
 - `src/tools/`：`sec_tools` / `earnings_tools` / `news_tools` / `analyst_tools` / `sa_tools` / `macro_calendar_tools` — 直接對應 §5.1 子卡（價格/財報/新聞/分析師/宏觀）

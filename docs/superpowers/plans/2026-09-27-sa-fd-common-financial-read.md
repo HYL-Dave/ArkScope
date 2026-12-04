@@ -163,7 +163,7 @@ assert statement.value_metadata["earnings_per_share"].normalized_value == "2.5"
 
 ### Task 3: Justified Metrics And Typed Input Gaps
 
-**Files:** Create `src/fundamentals/common_metrics.py`, `tests/test_common_financial_metrics.py`. Modify `src/fundamentals/metric_basis.py` only if a shared guard needs correction. Regression: `tests/test_financial_metric_basis.py`, `tests/test_financial_metrics_calculator.py`.
+**Files:** Create `src/fundamentals/common_metrics.py`, `tests/test_common_financial_metrics.py`. Modify `src/fundamentals/metric_basis.py` only if a shared guard needs correction. Regression: `tests/test_financial_metric_basis.py`.
 
 **Interfaces:** Consume Task 2 statements. Produce `derive_common_metrics(income: list[FinancialStatement], balance: list[FinancialStatement], cashflow: list[FinancialStatement], *, source: Provider) -> dict`, with existing `METRIC_FIELDS`, `metric_basis`, `metric_gaps`, plus `input_gaps: list[FinancialGap]` and `calculation_version="common-statements-v1"`; Task 4 merges `input_gaps` into result `read_gaps`. Do not change the legacy calculator version just for this new adapter.
 
@@ -178,7 +178,7 @@ assert metrics["metric_gaps"]["total_debt"] == "mapping_not_reviewed"
 
 - [ ] **3. RED:** `offline_pytest -q tests/test_common_financial_metrics.py tests/test_financial_metric_basis.py`.
 - [ ] **4. Implement `derive_common_metrics`.** SA uses Decimal values from successful mapped cells and only the four named same-column ratios; publish finite four-decimal floats for legacy metric fields while preserving original string evidence. FD calls `derive_metrics(..., source="financial_datasets")` on day-identified statements and enriches basis with original observation references; add currency guards where existing same-column helpers do not enforce them. Unsupported valuation metrics remain null with input gaps, not optimistic zeros or inferred mappings.
-- [ ] **5. GREEN:** rerun RED and `offline_pytest -q tests/test_financial_metrics_calculator.py`. Review that rounding labels survive every computed metric, then commit the metric changes and tests.
+- [ ] **5. GREEN:** rerun RED. Review that rounding labels survive every computed metric, then commit the metric changes and tests.
 
 ### Task 4: Common Reader And Explicit Acquisition Routing
 
@@ -237,7 +237,7 @@ assert not market_path.exists() and http_spy.call_count == 0
 
 ### Task 6: Tool Channels, Evidence And Unsupported Consumers
 
-**Files:** Modify `src/tools/registry.py`, `src/agents/openai_agent/tools.py`, `src/agents/anthropic_agent/tools.py`, `src/tools/financial_comparison_tools.py`, `src/tools/analysis_tools.py`, `src/tools/freshness.py`, `src/evidence_packet.py`, `src/data_source_routing.py`, `src/agents/shared/compressor/reducers.py`, `src/agents/shared/compressor/layers.py`, `src/agents/shared/compressor/transcript.py`. Create `src/fundamentals/tool_results.py`, `tests/test_common_financial_tool_channels.py`. Update `tests/test_financial_source_comparison.py`, `tests/test_evidence_packet.py`, `tests/test_freshness.py`, `tests/test_detailed_financials.py`, `tests/test_fundamentals_sec_cache.py`, `tests/test_tools.py` only for changed contracts.
+**Files:** Modify `src/tools/registry.py`, `src/agents/openai_agent/tools.py`, `src/agents/anthropic_agent/tools.py`, `src/tools/financial_comparison_tools.py`, `src/tools/analysis_tools.py`, `src/tools/freshness.py`, `src/evidence_packet.py`, `src/data_source_routing.py`, `src/agents/shared/compressor/reducers.py`, `src/agents/shared/compressor/layers.py`, `src/agents/shared/compressor/transcript.py`. Create `src/fundamentals/tool_results.py`, `tests/test_common_financial_tool_channels.py`. Update `tests/test_financial_source_comparison.py`, `tests/test_evidence_packet.py`, `tests/test_freshness.py`, `tests/test_fundamentals_sec_cache.py`, `tests/test_tools.py` only for changed contracts.
 
 **Interfaces:** Expose Task 4 wrapper signature consistently in registry/OpenAI/Anthropic and registry-driven ChatGPT/Claude adapters. Produce `financial_result_reducer(payload: str, *, budget: int) -> tuple[str, dict]`, selected for `get_fundamentals_analysis` and `tool_` alias. Preserve existing `get_sa_company_data` raw interface and comparator paging signature, with supported comparison providers SA/FD only.
 
@@ -250,9 +250,9 @@ assert channel_result["metric_basis"]["gross_margin"]["precision"] == "provider_
 assert reduced["error_code"] == "financial_read_page_too_large"
 ```
 
-- [ ] **3. RED:** `offline_pytest -q tests/test_common_financial_tool_channels.py tests/test_evidence_packet.py tests/test_freshness.py tests/test_detailed_financials.py`.
+- [ ] **3. RED:** `offline_pytest -q tests/test_common_financial_tool_channels.py tests/test_evidence_packet.py tests/test_freshness.py`.
 - [ ] **4. Implement wrappers and legacy boundaries.** Describe SA/FD reported inputs and supported metrics instead of promising P/E/market cap. Default tool `auto` remains documented, but stored/history and explicit-provider refresh rules are identical to the service. Reuse extracted comparator records, remove SEC from its selection/default provider lists, deduplicate SA across route inventories, and preserve its no-authority/no-mixed-source meaning. Keep raw SA financial/research table paths and routes independent. Register lossless-or-typed-unavailable reduction, and protect pinned financial responses in the same compressor paths as other retained reads.
-This historical step no longer exposes valuation and ranking stubs or disabled source settings. Direct calculators are separate; the financial coverage summary must retain source, period, gaps and acquisition time.
+This historical step no longer exposes valuation and ranking stubs or disabled source settings. The financial coverage summary must retain source, period, gaps and acquisition time.
 - [ ] **6. GREEN:** rerun RED and `offline_pytest -q tests/test_financial_source_comparison.py tests/test_freshness_tool_channels.py tests/test_fundamentals_sec_cache.py tests/test_tools.py tests/test_tool_output_channels.py tests/test_tool_output_policy.py`. Update old automatic SEC acquisition expectations without deleting useful direct-client tests. Review and commit the channel/consumer changes.
 
 ### Task 7: Main-Worker UI Integration And Browser States

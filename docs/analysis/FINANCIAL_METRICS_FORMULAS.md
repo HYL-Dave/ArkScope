@@ -3,7 +3,7 @@
 > **Historical formula reference (2026-09-27):** The SEC calculator and FD
 > comparisons below describe an earlier implementation, not current tool
 > coverage. Current reads use retained SA/FD inputs with explicit supported
-> mappings and gaps; detailed valuation and peer operations are not ported.
+> mappings and gaps. The old calculator and its command-line example are retired; these formulas are not a list of supported tools.
 > See [Data Acquisition And Updates](../../DATA_ACQUISITION_AND_UPDATES.md)
 > for the active contract. Historical numerical examples are not newly verified.
 
@@ -385,7 +385,7 @@ Financial Datasets 值: 2.55
 ## 6. Efficiency Metrics (效率指標) - 6 個
 
 > **重要發現**: Financial Datasets 使用非標準計算方法！
-> 我們的計算器支援多種方法: `calc.get_efficiency_metrics(method='standard'|'fd_style'|'all')`
+> 下表保留歷史比較所用的兩種計算口徑，不代表目前研究工具可選的模式。
 
 ### 6.1 asset_turnover (資產周轉率)
 
@@ -539,20 +539,6 @@ Financial Datasets 值: 17.28
 | operating_cycle | 42.84 | N/A | 78.43 | ~45% |
 | working_capital_turnover | -23.55 | 23.55 | 17.28 | ~36% |
 
-**使用建議**:
-```python
-calc = FinancialMetricsCalculator('AAPL')
-
-# 標準財務分析使用
-standard = calc.get_efficiency_metrics(method='standard')
-
-# 與 Financial Datasets 對比使用
-fd_style = calc.get_efficiency_metrics(method='fd_style')
-
-# 查看所有方法比較
-all_methods = calc.get_efficiency_metrics(method='all')
-```
-
 ---
 
 ## 7. Growth Metrics (成長指標) - 7 個
@@ -671,20 +657,7 @@ FD 的成長指標與我們計算有系統性差異，可能原因：
    - FD 可能有非公開的標準化調整
    - 例如排除一次性項目
 
-### 使用建議
-
-```python
-# 使用 Fiscal Year 方法 (默認)
-growth = calc.get_growth_metrics(method='fiscal_year')
-
-# 使用 TTM 方法
-growth = calc.get_growth_metrics(method='ttm')
-
-# 比較所有方法
-all_methods = calc.get_all_growth_methods()
-```
-
-**結論**: 由於 FD 未公開具體方法論，建議使用我們的 Fiscal Year 計算，並在文檔中說明計算基準。
+兩種成長率採不同期間，不能只用結果相近就認定口徑相同。
 
 ---
 
@@ -784,16 +757,6 @@ all_methods = calc.get_all_growth_methods()
 
 ---
 
-## 實施建議
+## 歷史比較的範圍
 
-1. **立即可用**: 24 個指標可直接使用我們的計算
-2. **成長指標**: 使用我們的 FY 計算，文檔說明與 FD 的方法論差異
-3. **效率指標**: 建議使用 IBKR 的 fundamentals 數據，或使用我們的標準公式計算
-4. **peg_ratio**: 暫時使用我們的計算，或設為 null
-
-**資料來源最終配置**:
-- 財報數據: SEC EDGAR XBRL
-- 股價數據: `market_data.db` 的 15 分鐘列；只接受最近已完成交易日的合格價格
-- 市值/EV: 以 SEC 靜態事實與合格價格計算；價格不可證時回傳 typed unavailable
-
-這樣可以完全取代 Financial Datasets API 的 endpoints 11-12。
+當時的估值實驗取用 `market_data.db` 的已完成交易日價格。這不是即時報價，也不是現行工具的資料來源保證；可用欄位與缺口以共用財報讀取結果為準。

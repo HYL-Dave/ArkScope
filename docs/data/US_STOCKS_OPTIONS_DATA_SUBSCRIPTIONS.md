@@ -143,7 +143,7 @@ Quiver Quantitative 提供：
 |---------|----------|------|:------:|------|
 | **財務報表** | SEC EDGAR / IBKR | 免費 | ✅ 必備 | 10-K/10-Q |
 | **財務報表 (結構化)** | [sec-api.io](https://sec-api.io/docs/sec-filings-item-extraction-api) | $0.05/section | 可選 | 自動解析 |
-| **財務指標** | 自建 (FinancialMetricsCalculator) | 免費 | ✅ 必備 | 39 項指標 |
+| **財務指標** | SA／Financial Datasets 的已存報表 | 讀取本機資料不產生供應商請求 | 依欄位 | 只計算來源、單位與期間可比的指標；其餘列為缺口 |
 | **分析師預估** | [Zacks via Intrinio](https://docs.intrinio.com/documentation/web_api/get_zacks_eps_estimates_v2) | ~$50+/月 | ⭐ 高價值 | EPS 預測 |
 | **分析師預估 (替代)** | [FactSet](https://developer.factset.com/api-catalog/factset-estimates-api) | 企業級 | 可選 | 800+ 分析師 |
 | **Segmented Revenue** | [Financial Datasets](https://www.financialdatasets.ai/) | $30/月 | ⭐⭐ **獨家** | 唯一提供者 |

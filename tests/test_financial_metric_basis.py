@@ -88,129 +88,12 @@ def test_cached_legacy_ratio_without_inputs_is_withheld_not_trusted():
     assert result.metric_gaps["roe"] == "income_unavailable"
 
 
-def test_detailed_calculator_and_basic_tool_use_the_same_debt_definition():
-    from dataclasses import asdict
-    from data_sources.financial_metrics_calculator import FinancialMetricsCalculator
-
-    bs = balance(total_debt=20, total_liabilities=80, shareholders_equity=40)
-    calc = FinancialMetricsCalculator.__new__(FinancialMetricsCalculator)
-    calc._balance_sheets = [asdict(bs)]
-    calc._income_statements = []
-    assert calc.get_leverage_metrics()["debt_to_equity"] == analyze(bal=[bs]).debt_to_equity == 0.5
-
-
-def test_detailed_cache_without_calculation_contract_cannot_publish_old_ratios():
-    from src.fundamentals.cache import validate_detailed_financials_static_payload
-
-    result = validate_detailed_financials_static_payload({"version":2, "ticker":"TEST", "period":"annual",
-        "years_for_growth":2, "data_source":"sec_edgar", "report_date":"2025-12-31",
-        "static_metrics":{"debt_to_equity":999}, "tech_metrics":{}, "valuation_inputs":{}}, ticker="TEST")
-    assert result is not None
-    assert result["static_metrics"].get("debt_to_equity") is None
-    assert result["static_metrics"]["metric_gaps"]["legacy_calculation"] == "retained_inputs_unavailable"
-
-
-def calculator(inc, bal, cf=()):
-    from dataclasses import asdict
-    from data_sources.financial_metrics_calculator import FinancialMetricsCalculator
-    calc = FinancialMetricsCalculator.__new__(FinancialMetricsCalculator)
-    calc.ticker = "TEST"
-    calc.years_for_growth = 2
-    calc._income_statements = [asdict(row) for row in inc]
-    calc._balance_sheets = [asdict(row) for row in bal]
-    calc._cash_flow_statements = [asdict(row) for row in cf]
-    return calc
-
-
-def test_detailed_profitability_rejects_mismatched_balance_but_keeps_margins():
-    calc = calculator([income(revenue=100, net_income=10)],
-                      [replace(balance(shareholders_equity=40), report_period="2024-12-31")])
-    result = calc.get_profitability_metrics()
-    assert result["return_on_equity"] is None
-    assert result["net_margin"] == 0.1
-
-
-def test_detailed_growth_does_not_compare_nonadjacent_years():
-    calc = calculator([income(revenue=120), income("2023-12-31", "2023-FY", revenue=100)], [])
-    assert calc.get_growth_metrics()["revenue_growth"] is None
-
-
-def test_missing_debt_component_is_not_assumed_zero_in_valuation():
-    calc = calculator([income()], [balance(current_debt=10)])
-    assert calc.get_valuation_inputs()["total_debt"] is None
-
-
-def test_detailed_ebitda_does_not_mix_cashflow_years():
-    from data_sources.sec_edgar_financials import CashFlowStatement
-    cf = CashFlowStatement("TEST", "2024-12-31", "2024-FY", "annual", "USD", depreciation_and_amortization=5,
-                           input_basis_version=SEC_STATEMENT_BASIS_VERSION)
-    calc = calculator([income(operating_income=20)], [balance()], [cf])
-    assert calc.get_valuation_inputs()["ebitda"] is None
-    assert calc.get_tech_metrics()["sbc_to_revenue"] is None
-
-
-def test_roe_and_debt_are_consistent_between_detailed_and_basic_outputs():
-    inc = income(net_income=10, revenue=100)
-    bs = balance(total_debt=20, shareholders_equity=40)
-    calc = calculator([inc], [bs])
-    result = calc.get_static_metrics_dict()
-    assert result["return_on_equity"] == analyze([inc], [bs]).roe == 0.25
-    assert result["debt_to_equity"] == 0.5
-    assert result["calculation_version"] == "statement-basis-v1"
-
-
-def test_detailed_valuation_cannot_mix_balance_and_income_periods():
-    calc = calculator([income(net_income=10, revenue=100)],
-                      [replace(balance(outstanding_shares=10), report_period="2024-12-31")])
-    assert calc.get_valuation_inputs() == {}
-    assert calc.get_static_metrics_dict()["metric_gaps"]["valuation"] == "statement_basis_mismatch"
-
-
-def test_efficiency_does_not_average_nonadjacent_balance_sheets():
-    calc = calculator([income(revenue=100)], [balance(total_assets=100),
-                      replace(balance(total_assets=50), report_period="2023-12-31", fiscal_period="2023-FY")])
-    assert calc.get_efficiency_metrics() == {}
-
-
-def test_payout_does_not_mix_income_and_cashflow_periods():
-    from data_sources.sec_edgar_financials import CashFlowStatement
-    cf = CashFlowStatement("TEST", "2024-12-31", "2024-FY", "annual", "USD",
-                          dividends_and_other_cash_distributions=10, input_basis_version=SEC_STATEMENT_BASIS_VERSION)
-    calc = calculator([income(net_income=20)],
-                      [replace(balance(outstanding_shares=10), report_period="2024-12-31")], [cf])
-    assert calc.get_per_share_metrics()["payout_ratio"] is None
-
-
 def test_extreme_numeric_input_cannot_crash_ratio_validation():
     from src.fundamentals.metric_basis import ratio
     assert ratio(10**1000, 1) is None
-
-
-def test_detailed_cache_retains_valuation_period_basis():
-    calc = calculator([income(revenue=100, net_income=10)], [balance(total_debt=20, outstanding_shares=10)])
-    result = calc.get_static_metrics_dict()
-    assert result["valuation_basis"] == {"report_period":"2025-12-31", "period":"annual", "currency":"USD"}
 
 
 def test_unverified_latest_input_cannot_silently_select_an_older_year():
     latest = replace(income(revenue=200, net_income=40), input_basis_version=None)
     prior = income("2024-12-31", "2024-FY", revenue=100, net_income=10)
     assert analyze([latest, prior]).net_margin is None
-    assert calculator([latest, prior], []).get_profitability_metrics().get("net_margin") is None
-
-
-@pytest.mark.parametrize("method", ["standard", "fd_style", "all"])
-def test_efficiency_missing_assets_does_not_crash_or_substitute_zero(method):
-    prior = replace(balance(total_assets=100), report_period="2024-12-31", fiscal_period="2024-FY")
-    result = calculator([income(revenue=100)], [balance(), prior]).get_efficiency_metrics(method=method)
-    if method == "all":
-        assert result["standard"]["asset_turnover"] is None
-        assert result["fd_style"]["asset_turnover"] is None
-    else:
-        assert result["asset_turnover"] is None
-
-
-def test_efficiency_average_requires_both_observations():
-    prior = replace(balance(), report_period="2024-12-31", fiscal_period="2024-FY")
-    result = calculator([income(revenue=100)], [balance(trade_and_non_trade_receivables=10), prior]).get_efficiency_metrics()
-    assert result["receivables_turnover"] is None

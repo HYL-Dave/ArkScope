@@ -132,9 +132,10 @@ The historical cutover receipt
 records the before/after checks and the later disposal of its temporary recovery
 copy. Future legitimate FD acquisitions may populate the empty cache again.
 
-The local fundamentals route now selects Financial Datasets only, the SEC-only
-detailed-financials route is disabled, and the SEC research schedule is disabled.
-Existing FD request limits are unchanged. Cleanup made no replacement provider
+At that cutover the legacy fundamentals route was restricted to Financial
+Datasets and the SEC research schedule was disabled. The old detailed valuation
+calculator has since been retired. FD request limits were unchanged.
+Cleanup made no replacement provider
 requests. SA financial, valuation and
 estimate captures remain available through their existing local-read routes.
 SA's common ratio-analysis adapter remains unfinished, not an implied capability
