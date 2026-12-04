@@ -874,7 +874,34 @@ work and must never be reused. This is the trial-entry release prerequisite.
   validated procedure; the current completion-round recovery cannot recover a
   raw-only terminal. Existing EIRs remain open.
 
+### EIR-022 - Reader test sometimes finishes before the CLI exit is observed
+
+- `status`: `open`
+- `observed_at`: `2026-12-02` in a combined backend test run. The reader-only
+  module passed on three independent reruns against the same backend code.
+- `impact`: the billing case can turn the suite red after it has already
+  verified the failure category and exactly one CLI launch. This is not
+  evidence of an incorrect bill, a duplicate request or a live process leak.
+- `evidence`: in `tests/test_sa_article_review_reader_dispatch.py`,
+  `test_terminal_failure_from_a_real_sdk_and_disposable_cli[wire3-billing]`
+  failed at `child.owned_process.returncode is not None`. Run that node with
+  `pytest tests/test_sa_article_review_reader_dispatch.py -k wire3` to exercise
+  the synthetic CLI case; it does not reproduce the timing failure every time.
+- `owner`: reader transport and its disposable CLI test fixture.
+- `next_action`: in a synthetic combined run, observe when the child exits and
+  when the transport records its return code relative to event-loop shutdown.
+  Distinguish a missed wait in the fixture from a product cleanup defect. Keep
+  the exit, classification and single-launch assertions; do not resend a call.
+- `closure_evidence`: pending.
+
 ## 5. Seed Triage: Items Not Opened
+
+The December 4 decision to retire background lifecycle scanning, the dedicated
+web investigator, and the SEC reading workbench is a product decision, not a set
+of new bugs. The [priority map](PROJECT_PRIORITY_MAP.md#current-sequence) owns
+the five retirement batches, including removal of the Form 4 tool rather than
+merging its proposed repair. Existing research, reader and collection issues
+remain open until their own acceptance conditions are met.
 
 These observations were considered while creating the register and are not
 duplicate entries:

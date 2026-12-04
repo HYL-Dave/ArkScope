@@ -2,7 +2,7 @@
 
 > Portfolio case identifiers are fictional. Historical counts and operational timestamps are unchanged. Do not use example identifiers to select live records.
 
-SA/SDK closeout status updated November 27, 2026. This is the work queue,
+Current sequence updated December 4, 2026. This is the work queue,
 not a deployment receipt or a chronological journal. ArkScope is a local-first financial research
 workbench. A completed test, a merged change and live provider acceptance are
 different claims.
@@ -39,6 +39,47 @@ and [EIR-019](ENGINEERING_ISSUE_REGISTER.md#eir-019---uncertain-image-publicatio
 See the [operator guide](../../SA_COLLECTION_GUIDE.zh-Hant.md#正式審查身分) for what a binding may authorize.
 Offline work on incremental capture and scheduling can proceed independently;
 do not enable focus-driven scheduling or change daily settings as part of it.
+
+**Collection and operator controls.** Restoring enabled alarms on background
+startup and selecting an earlier market-news interval are on `master`. Both
+sources have since saved on schedule; the selected gap was repaired. The
+reader now shows saved translation and summary effort in source; seeing it in
+an installed App requires a frontend rebuild and restart. An App alarm for
+missing captures and a simpler extension popup are still outstanding.
+
+| Outstanding work | What counts as done |
+| --- | --- |
+| Alert on silent collection | Show which enabled source missed three scheduled intervals without a successful save. Do not count deliberate pauses or disabled schedules. A browser ping is not a save. |
+| Simplify the extension popup | Keep collector ownership, sync status and repair/resume accessible. Put article-link decisions in the App; verify it can perform each action with the right authority before removing the extension controls. |
+| Verify research tools against their actual data | Recheck the 28 historically failing financial scopes on current code; distinguish incomplete loads, parser failures and unsupported views. Verify stored statements, articles and comments through the tools with the right dates, units and sources. A provider error must not look like zero results or silently trigger a paid fallback. Remove the two unavailable valuation and ranking tools rather than advertising them as research capabilities. |
+| Reader and review | Keep the production identity gates above. Verify resume and manual main-article selection during an appropriate batch, without paying to repeat accepted cases. Track the [intermittent CLI exit assertion](ENGINEERING_ISSUE_REGISTER.md#eir-022---reader-test-sometimes-finishes-before-the-cli-exit-is-observed) separately from live failures. |
+| Discussion discovery | Finish the [comment trial](../maintenance/SA_LIST_COMMENT_TRIAL.md) measurements. The next two deliverables are distinct: count, observation time and 24-hour change for news and articles; and newly discussed symbols outside current holdings, with distinct member counts and links to the threads. A comment count is not a member count. |
+
+**Repository upkeep can run in parallel.** The [Firefox guide](../../extensions/sa_alpha_picks/FIREFOX.md)
+documents how to install and rebuild from the shared sources after cloning.
+Retire finished plans in `docs/superpowers/` and elsewhere only
+after moving any outstanding acceptance conditions and checking inbound links.
+For `src/`, check CLI, native-host, scheduled and dynamically registered entry
+points as well as imports before moving a module or declaring it unused.
+
+**Approved retirement sequence (scope, not completion):**
+
+| Batch | Remove | Protect |
+| --- | --- | --- |
+| A | Two tools that only returned unavailable, their unused source settings, an empty package and an unused helper; move the offline census oracle beside its runner. | The working financial reader and explicit-input peer calculations. |
+| B | Scheduled/background lifecycle scanning, SEC evidence collection (including fallback), manual evidence uploads and investigation installation tools. | Operator-initiated market checks, approval, stopping/restoring tracking and execution of already-approved actions. Keep old SEC cases as read-only history, without pending work or future recheck dates. |
+| C | The dedicated model-driven web investigator and its dispatch endpoints. | Stored evidence and ordinary research; unsupported or conflicting market evidence remains unresolved. |
+| D | AI declarations outside the subscription allowlists, including the Form 4 insider-trades tool. Do not merge its abandoned repair. | App callers, evidence packets and stored results. Show the exact tool names to the operator before merging. |
+| E | The built-in SEC acquisition/reading surface, schedules and maintenance commands (option B). | Historical citations must reopen the exact stored evidence offline, without a fetch. |
+
+Each candidate builds on the previous tree. Do not delete or migrate existing
+data as part of code retirement. Move other source directories only afterward.
+
+**After correctness:** comparable financials across sources; separate reading
+and judgment model/effort choices; portable, versioned personal preferences;
+then a recoverable service usable without the desktop via a LAN browser or a
+read-only MCP client. Do not require IB Gateway to share the service machine.
+Keep original research evidence until the research repairs are accepted.
 
 ## Historical Sequence (November 13)
 
@@ -540,9 +581,18 @@ may be result destinations, not substitutes for task creation and control.
 - [Financial source and retirement design](../superpowers/specs/2026-09-27-sa-fd-financial-data-and-sec-retirement-design.md):
   local reads do not acquire paid data; updates select their source explicitly;
   missing SA data must not silently trigger FD spending. Verify units before adding
-  conversions, and retain user-adjustable limits in Settings. Later SEC/legacy
-  lifecycle retirement must preserve independent Massive `security_type` evidence,
-  source/issuer identity and retrieval/effective-time precision for Layer 2 readers.
+  conversions, and retain user-adjustable limits in Settings.
+- **Rename and delisting decisions (December 3):** retire SEC filing-based detection,
+  including fallback. A filing can announce a change without establishing that it
+  took effect in the market. Use listing and ticker-event sources; if evidence is missing or
+  conflicts, leave the case unresolved rather than guessing or fetching filings.
+  Preserve tracking outcomes, symbol history and the independent reference evidence
+  (security type, issuer identity and dates) used by financial readers. Retirement
+  is not complete just because the routine scheduler selects only listing cases.
+- **Reading filings is separate.** Prioritize Seeking Alpha summaries and financial
+  tables. Existing citations remain readable offline; users can open public source
+  links themselves. The App need not download new filings, and removing the
+  independent Form 4 tool does not change market-based identity decisions.
 - [SA mapping and calculation eligibility](../superpowers/specs/2026-10-03-sa-financial-mapping-eligibility-design.md):
   Layers 2/3 design approved after review of b8ab00cc; implement after comment
   reliability. Not a completed product/live calculation-eligibility feature.
