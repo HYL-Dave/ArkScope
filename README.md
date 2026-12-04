@@ -44,11 +44,15 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 npm install
-git config --local core.hooksPath .githooks
 
-# desktop app: starts Vite, Electron, and its own FastAPI sidecar
-npm run dev:desktop
+# daily use: build the web UI, then launch Electron and its FastAPI sidecar
+npm start
 ```
+
+Use `npm run dev:desktop` instead when editing the renderer with Vite. If
+enabling the repository hooks on a fresh clone, first check
+`git config --get core.hooksPath`. Only set it to `.githooks` if no hook path
+is already configured; an existing checkout may have its own push safeguards.
 
 Configure credentials, provider settings, and schedules from Settings. The private
 `config/.env` file remains an optional operator/import surface, not the default app
@@ -90,17 +94,18 @@ The browser extension captures Alpha Picks, articles, comments, and Market News
 through a Native Messaging host into `data/sa_capture.db`. It requires a compatible
 Seeking Alpha subscription and a signed-in browser session.
 
-```bash
-# Chrome: first load extensions/sa_alpha_picks/ as an unpacked extension.
-bash extensions/sa_alpha_picks/install.sh
+**Why is there no Firefox folder on GitHub?** Both browsers use the source in
+[`extensions/sa_alpha_picks/`](extensions/sa_alpha_picks/). Chrome loads that
+directory directly. Firefox uses the same scripts and its own manifest template;
+its loadable `build/firefox/` directory is generated locally and is not tracked.
+Cloning gives you everything needed to build the extension, but does not install it.
 
-# Firefox: builds the Firefox variant and registers its native host.
-bash extensions/sa_alpha_picks/install_firefox.sh
-```
-
-Follow `extensions/sa_alpha_picks/FIREFOX.md` for the temporary add-on steps. Runtime
-health and capture history are visible in Settings. Design and implementation live
-in `docs/design/SA_EXTENSION_ROADMAP.md` and `extensions/sa_alpha_picks/`.
+| On Linux | What to do |
+| --- | --- |
+| Before first install | Quit ArkScope Desktop and reopen it after the installer finishes, or restart it if it stayed open: the installer clears the App connection used by audit receipts and advanced Market News recovery, but local capture can still save. |
+| First Firefox install | Clone to a directory you will keep. From its root, with the [project Python environment](#run-locally) active, run `bash extensions/sa_alpha_picks/install_firefox.sh`. In `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on...** and select **`extensions/sa_alpha_picks/build/firefox/manifest.json`**. [First-time setup and activation](extensions/sa_alpha_picks/FIREFOX.md#first-install-from-a-clone). |
+| Firefox already set up | For extension changes, [rebuild from the original checkout and press Reload](extensions/sa_alpha_picks/FIREFOX.md#update-an-existing-installation). Do not run the installer from a second clone: it would point the [native host](src/sa_native_host.py) at that copy. |
+| Chrome | Load `extensions/sa_alpha_picks/` as an unpacked extension in developer mode, then run `bash extensions/sa_alpha_picks/install.sh` from the repo root and enter the extension ID shown in `chrome://extensions`. No Firefox build is needed. |
 
 Use the [SA collection guide](SA_COLLECTION_GUIDE.md) for routine collection,
 watchlist financial updates, result states and where to inspect article links.
@@ -111,24 +116,14 @@ source selection and the limits of currently implemented capabilities.
 
 ## Project layout
 
-High-level only; use `docs/design/CURRENT_PROJECT_CONTEXT.md` for authority and
-`PROJECT_STRUCTURE.md` for the short structure pointer.
+See the [source map](PROJECT_STRUCTURE.md) for runtime entry points and
+module ownership. Start with the [current project context](docs/design/CURRENT_PROJECT_CONTEXT.md)
+for product decisions; the [plans and specs index](docs/maintenance/PLANS_AND_SPECS.md)
+distinguishes retained contracts from completed or deferred work.
 
-- `apps/arkscope-web/` — React/Vite workbench; `apps/arkscope-desktop/` — Electron shell
-- `src/` — research runtimes, tools, local data access, API sidecar, monitoring, and collection
-- `data_sources/` — provider API clients
-- `extensions/sa_alpha_picks/` — Seeking Alpha browser extension and native host
-- `config/` — reviewed defaults plus ignored private overrides
-- `data/` — ignored local SQLite stores, logs, and runtime artifacts
-- `docs/design/` — product and architecture authorities, plans, and decision records
-
-Retired implementations are recovered from Git history rather than kept as dormant
-compatibility surfaces.
-
-## Open data
-
-The project includes research datasets and evidence generated from public market
-data. Published datasets must follow `docs/PUBLICATION_REVIEW.md`.
+The checkout contains code, documentation and test fixtures. It does not ship
+the operator's collected databases, private profiles or provider credentials.
+See the [publication policy](docs/PUBLICATION_REVIEW.md) before sharing data.
 
 ## Verification hygiene
 

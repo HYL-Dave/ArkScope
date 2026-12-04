@@ -9,6 +9,9 @@ contract. It distinguishes current behavior from approved follow-up work; dated
 plans and test receipts are evidence, not the only place to discover the policy.
 The [priority map](docs/design/PROJECT_PRIORITY_MAP.md) owns work sequencing;
 source-specific specifications still own their detailed protocols.
+Historical acceptance results below summarize tests from their time; raw
+receipts are not distributed in a clone. For today's SA operations use the
+[collection guide](SA_COLLECTION_GUIDE.md) and [list-comment trial](docs/maintenance/SA_LIST_COMMENT_TRIAL.md).
 
 ## Core Rules
 
@@ -125,7 +128,7 @@ The operator-authorized cleanup completed on September 27 under a confirmed
 stop-write boundary. All 48 legacy `financial_cache` rows (36 SEC, 12 FD),
 31 retained SEC objects, the SEC research schema, and two legacy FD file-cache
 copies were removed. This retires the data, not merely its diagnostic display.
-The [formal cutover receipt](docs/superpowers/evidence/2026-09-27-sec-retirement-cutover/README.md)
+The historical cutover receipt
 records the before/after checks and the later disposal of its temporary recovery
 copy. Future legitimate FD acquisitions may populate the empty cache again.
 
@@ -928,11 +931,10 @@ Keep existing selected intervals with shared coordination. Do
 not enable frequent full/deep scans merely to compensate for missing coverage.
 Future frequency changes should use actual navigation attempts, new-item yield,
 retry/backlog age and restriction observations, not raw job receipt counts.
-The [September 23 scheduling review](docs/superpowers/evidence/2026-09-23-sa-scheduling-review/README.md)
+The September 23 scheduling review
 records the prior behavior and two reproduced defects: queued Alpha Picks could
 execute after disabling auto-sync, and a known login failure did not stop its
-next portfolio navigation. Both are repaired by the
-[coordination delivery](docs/superpowers/evidence/2026-09-23-sa-automation-coordination/README.md).
+next portfolio navigation. Both were repaired in the subsequent coordination change.
 
 ### SA Comment Expansion And Capture Identity
 
@@ -947,7 +949,6 @@ That pair remains failed; changing its budget or combining its exports cannot
 retroactively make it pass. The operator subsequently approved a separate
 first-capture policy using the existing 120-second Deep budget, requiring a new
 same-budget pair rather than comparing it to the earlier 45-second capture.
-See the [paired evidence](docs/superpowers/evidence/2026-09-24-sa-comment-observation.md#paired-firefox-result-not-accepted).
 
 The later 120-second large-thread pair (article `9500137`) is also **not
 accepted**: legacy exported 259 comments, guarded 218; 206 shared comments
@@ -1066,7 +1067,7 @@ maintenance are tested separately. The isolated harness exports the selected
 profile, per-round scroll position, page height, bottom/loading state and click
 count. Neither click count nor navigation count is a full HTTP request meter.
 See [comment acceptance](tests/sa_comment_acceptance/README.md).
-The [September 24 signed-in Firefox evidence](docs/superpowers/evidence/2026-09-24-sa-comment-recent-and-routine-acceptance.md)
+The September 24 signed-in Firefox check
 records the large-thread improvement and partial routine scan separately.
 It does not establish complete recent coverage, equal HTTP load, or Chrome
 live acceptance; stored-row preservation is verified by isolated replay.
@@ -1077,18 +1078,17 @@ live acceptance; stored-row preservation is verified by isolated replay.
 Signed-in installed-extension acceptance is a separate gate; building the Firefox
 artifact does not establish live SA loading reliability. No production schedule
 is enabled by a code upgrade.
-The [bounded Firefox watchlist acceptance](docs/superpowers/evidence/2026-09-23-sa-watchlist-collector/README.md#signed-in-firefox-result)
+The bounded Firefox watchlist acceptance
 verifies the operator's two-company manual queue and saved-table readback.
 It is not Google Chrome acceptance or authorization to start the production list.
 
 **Shared acquisition authority is implemented.** The formal Firefox owner was
 selected on September 26. News metadata updates were observed; the first Alpha
 Picks attempt exposed a page-readiness failure and an incorrect success receipt.
-The [readiness repair evidence](docs/superpowers/evidence/2026-09-26-sa-alpha-readiness/README.md)
+The historical readiness check
 keeps that failure separate from the replacement's regression and live checks.
 Either Chrome or Firefox can be explicitly selected. Firefox is the operator's
-initial preference, not a fixed dependency. The
-[coordination evidence](docs/superpowers/evidence/2026-09-23-sa-automation-coordination/README.md)
+initial preference, not a fixed dependency. The coordination review
 separates installed offline tests, private Firefox native-host checks and
 remaining signed-in/rollout gates. A passing fixture is not live SA acceptance.
 
@@ -1317,8 +1317,8 @@ If the system prompt remains unavailable, the user can explicitly choose a
 host-specific manual authorization. Read the exact host/browser permission back
 and verify a real browser-to-host request before resuming capture; the App must
 not grant permission automatically. Manual authorization does not prove that
-desktop-dialog presentation is fixed. See the
-[installed-browser acceptance record](docs/superpowers/evidence/2026-09-22-sa-financial-refresh/README.md#explicit-manual-consent-and-first-saved-capture).
+desktop-dialog presentation is fixed. For operating steps, see the
+[Firefox collector guide](extensions/sa_alpha_picks/FIREFOX.md).
 
 Owners: [refresh state](extensions/sa_alpha_picks/company_refresh.js),
 [browser integration](extensions/sa_alpha_picks/background.js),
@@ -1425,12 +1425,14 @@ age comparison; it does not hide retained facts or trigger acquisition. Combinin
 it with `refresh` is rejected rather than silently ignored. Historical period,
 observation and read-identity pins require `stored`.
 
-Current default authority is
-[`config/user_profile.yaml`](config/user_profile.yaml), under
-`data_preferences.fundamentals_sources`:
-
-- `refresh_days`: **7 days** for automatic financial reuse unless explicitly
-  overridden. It is not a lifetime for a retained financial statement.
+For `auto` reads without an explicit maximum age, financial tools read
+`data_preferences.fundamentals_sources.refresh_days` from the active base
+profile, not from `user_profile.local.yaml`. The [profile resolver](src/profile_paths.py)
+looks for `user_profile.yaml` in `ARKSCOPE_PROFILE_DIR` if set, otherwise in
+`~/.config/arkscope/profiles/default/`. When that directory does not yet exist,
+it uses the [neutral defaults shipped with the checkout](config/user_profile.defaults.yaml).
+If `refresh_days` is unset, the financial reuse policy defaults to **7 days**.
+This is not a lifetime for a retained financial statement.
 
 This is a configurable fallback, not the final event-aware policy. A local read
 does not restart the acquisition-age clock; a fresh provider response currently
@@ -1572,8 +1574,7 @@ Finnhub coverage or provider statement readiness.
 
 The old September 18 zero-row job lacks request/response evidence and was
 API-triggered; its status alone cannot identify why the table remained empty.
-Do not retroactively label it a failed schedule or rewrite its history. See the
-[calendar repair receipt](docs/superpowers/evidence/2026-09-21-calendar-refresh-evidence/README.md).
+Do not retroactively label it a failed schedule or rewrite its history.
 Owners: [calendar client](data_sources/finnhub_calendar_client.py),
 [job execution](src/macro_calendar/execution.py),
 [revision store](src/macro_calendar/local_store.py).
@@ -1676,15 +1677,14 @@ active recovery dependencies retain their own protection requirements.
 - **Executed:** twelve obsolete June/July market/profile rollback snapshots and
   sixteen associated empty-WAL/SHM files were removed after identity/open-handle
   checks. Removed allocation: 13,324,185,600 bytes. Newer recovery backups, current
-  DBs, news rows and existing archives were not deletion targets. See the
-  [exact receipt](docs/superpowers/evidence/2026-09-22-retention-delivery-reset/backup-cleanup.json).
+  DBs, news rows and existing archives were not deletion targets.
   This is a named one-time cleanup, not an age-only backup purge policy.
 - **Inventoried:** 389,545 normalized market-news articles; 294,445 precede the
   candidate cutoff `2026-06-24T00:00:00Z`. These are age-only counts before
   protection checks, not approved deletions or counts to add to the legacy view.
   Timezone-aware parsing is required: SQLite alone does not parse the legacy
   `+0000` timestamp representation. SA ordinary-news eligibility still needs its
-  own inventory. [Inventory](docs/superpowers/evidence/2026-09-22-retention-delivery-reset/news-inventory.json).
+  own inventory.
 - **Revised proposal, not implemented:** selective protection and eventual removal
   of old ordinary news, without a mandatory archive service or permanent title
   index. Assess actual search paths and measure relevance/latency before choosing

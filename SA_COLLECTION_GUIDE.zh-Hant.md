@@ -4,7 +4,30 @@
 
 這份文件對照此版本套件的英文按鈕。日常同步、首次補抓、故障恢復是不同工作，不需要每次全部操作。
 
-本指南不會替你啟用排程或補抓。安裝與重新載入方式見 [Firefox 安裝文件](extensions/sa_alpha_picks/FIREFOX.md)；技術政策見 [資料取得與更新](DATA_ACQUISITION_AND_UPDATES.md)。
+本指南不會替你啟用排程或補抓。技術政策見 [資料取得與更新](DATA_ACQUISITION_AND_UPDATES.md)。
+
+## 從 GitHub 安裝 Firefox 套件（Linux）
+
+GitHub 上只有一份 `extensions/sa_alpha_picks/` 原始碼，Chrome 和 Firefox 共用。Chrome 可以直接載入這個目錄；Firefox 要先在本機產生 `build/firefox/`。剛 clone 下來看不到這個子目錄是正常的，不必另外找 Firefox 版下載。
+
+**新機器第一次安裝：**
+
+先關閉 ArkScope 桌面 App，安裝完成後再開啟；若安裝時 App 開著，請完整退出並重開。安裝腳本會覆寫連線設定：在 App 下次啟動前，擷取仍可存到本機，但執行紀錄無法送回 App，進階快訊補抓也不能使用。
+
+1. 把 ArkScope clone 到要長期使用的位置。在專案根目錄依 [README](README.md#run-locally) 備妥並啟用專案的 Python 環境。
+2. 執行 `bash extensions/sa_alpha_picks/install_firefox.sh`。這會產生 Firefox 套件，並登記 Firefox 用哪一份 ArkScope 存資料。
+3. 在 Firefox 開啟 `about:debugging#/runtime/this-firefox`，按 **Load Temporary Add-on...**，選 **`extensions/sa_alpha_picks/build/firefox/manifest.json`**。不要選上一層的 `manifest.json`（Chrome 用）或 `manifest.firefox.json`（建置範本）。
+4. 清單出現 **SA Alpha Picks Exporter** 代表已載入，不代表已開始採集。要啟用採集，請在 Firefox 登入有相應訂閱的帳號，[指定這個瀏覽器為採集者](extensions/sa_alpha_picks/FIREFOX.md#activate-or-restore-routine-collection)，再開啟需要的排程。
+
+**已裝好，只更新套件：** 等目前的採集結束，在原本安裝用的專案根目錄執行：
+
+```bash
+python3 extensions/sa_alpha_picks/build_firefox.py \
+  --source extensions/sa_alpha_picks \
+  --output extensions/sa_alpha_picks/build/firefox
+```
+
+然後在同一個 Firefox 除錯頁對 **SA Alpha Picks Exporter** 按 **Reload**。若重開 Firefox 後臨時套件已不在清單，重新載入同一個 `build/firefox/manifest.json` 即可。兩種情況都不必重跑安裝腳本；尤其不要從另一份 clone 執行它，否則日常擷取會改連到那份專案。只想比對 GitHub 原始碼則完全不用動現有安裝。
 
 ## 日常使用：通常只需兩個開關
 
@@ -18,8 +41,6 @@
 啟用自動同步不代表立刻執行。需要現在更新時，使用 **Sync Latest News** 或 **Quick Update** 各自執行一次；不要連點，也不必每次重新指定採集瀏覽器。
 
 **不要把以下按鈕當成日常啟動步驟：** Recover stopped capture、Full Article Scan、Deep Repair Scan、Force refresh。
-
-Firefox 正式套件名稱是 **SA Alpha Picks Exporter**。臨時附加元件會在 Firefox 重啟後移除；重新載入時選 `extensions/sa_alpha_picks/build/firefox/manifest.json`，不要選原始 Chrome manifest 或任何 Test 套件。
 
 ## 看懂畫面：目前任務與歷史結果不同
 

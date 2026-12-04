@@ -29,39 +29,47 @@ the existing source can run without forking the scraper.
 
 ## Install
 
-For an existing installation, preserve its add-on ID, browser storage and native
-host registration. Rebuild from the main checkout without rerunning the installer:
+### First install from a clone
 
-```bash
-python extensions/sa_alpha_picks/build_firefox.py \
-  --source extensions/sa_alpha_picks \
-  --output extensions/sa_alpha_picks/build/firefox
-```
+On Linux, clone the repository to the directory you intend to keep. A fresh
+clone has no `extensions/sa_alpha_picks/build/firefox/`. Nothing needs to be
+downloaded separately: the installer builds it from tracked source. Cloning
+alone does not register the native host or load the add-on into Firefox.
 
-Then use **Reload** for **SA Alpha Picks Exporter** in
-`about:debugging#/runtime/this-firefox`. If it is not listed, load
-`extensions/sa_alpha_picks/build/firefox/manifest.json`. Do not load a `Test`
-add-on or the Chrome source manifest. Building files does not reload Firefox.
+Quit ArkScope Desktop before installation and reopen it afterwards (or restart it if it stayed open). The installer replaces `~/.config/arkscope/sa_native_host.json`, removing the App's `api_base` and `api_token` until its next launch: local saves still work, but audit receipts and advanced Market News recovery cannot reach the App.
 
-The installer below is for first setup. It writes the shared native-host config;
-do not run it from a temporary worktree to update an existing production add-on.
+From the root of that checkout, activate the
+[project Python environment](../../README.md#run-locally) and run:
 
 ```bash
 bash extensions/sa_alpha_picks/install_firefox.sh
 ```
 
-Then in Firefox:
+This also registers the native host for your OS user, pointing it at this
+checkout and Python interpreter. Running the installer from a different clone
+would change where the browser sends collected data.
 
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click `Load Temporary Add-on...`.
-3. Select `extensions/sa_alpha_picks/build/firefox/manifest.json`.
-4. Sign in to Seeking Alpha in Firefox.
-5. Select this installation using the activation steps below before running a sync.
+1. In Firefox open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on...**.
+2. Select **`extensions/sa_alpha_picks/build/firefox/manifest.json`**. Do not select `extensions/sa_alpha_picks/manifest.json` (Chrome) or `manifest.firefox.json` (the build template).
+3. Confirm **SA Alpha Picks Exporter** appears. To collect, sign in to Seeking Alpha with the appropriate subscription and [select this installation as the collector](#activate-or-restore-routine-collection). Loading the add-on alone does not enable a schedule.
 
-Important: do not select files from `extensions/sa_alpha_picks/` directly.
-That directory is the Chrome build and its `manifest.json` uses
-`background.service_worker`, which Firefox rejects. Always load the generated
-`build/firefox/manifest.json`.
+### Update an existing installation
+
+After updating the extension source, wait until the collector is idle. From
+the **original installation checkout**, rebuild the files without re-registering
+the host:
+
+```bash
+python3 extensions/sa_alpha_picks/build_firefox.py \
+  --source extensions/sa_alpha_picks \
+  --output extensions/sa_alpha_picks/build/firefox
+```
+
+In `about:debugging#/runtime/this-firefox`, press **Reload** on **SA Alpha Picks
+Exporter**. If Firefox restarted and the temporary add-on is no longer listed,
+use **Load Temporary Add-on...** and select the same generated manifest. Neither
+case requires running the installer again. If you only cloned another copy to
+read the code, leave the working installation alone.
 
 ## Expected verification
 

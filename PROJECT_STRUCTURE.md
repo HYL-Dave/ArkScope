@@ -1,28 +1,20 @@
-# ArkScope — Project Structure
+# ArkScope source map
 
-> This file is intentionally a **short pointer**. A hand-maintained full directory
-> tree drifts too fast to trust; the authoritative, current structure lives in the
-> canonical docs below.
+For installation and commands, see the [README](README.md). For current scope
+and unfinished work, see the [project context](docs/design/CURRENT_PROJECT_CONTEXT.md)
+and [priority map](docs/design/PROJECT_PRIORITY_MAP.md).
 
-**Start here:**
+| Start here | Responsibility |
+| --- | --- |
+| [Desktop shell](apps/arkscope-desktop/) and [web app](apps/arkscope-web/) | Electron starts the local API and hosts the React interface. |
+| [API entry point](src/api/__main__.py), [routes](src/api/routes/) and [service](src/service/) | HTTP endpoints, job execution and scheduling. The [daily update CLI](src/daily_update.py) also calls the scheduler. |
+| [Agents](src/agents/), [research tools](src/tools/) and [provider clients](data_sources/) | Model runtimes call tools; tools obtain local records or call source-specific adapters. Check the tool's implementation before assuming it can fetch missing data. |
+| [SEC research](src/sec_research/), [fundamentals](src/fundamentals/) and [lifecycle investigation](src/lifecycle_investigation/) | Domain-specific evidence and analysis. Some ownership is still in top-level `src/*.py` modules; the directory alone is not a dependency graph. |
+| [SA collector](extensions/sa_alpha_picks/), [Python native host](src/sa_native_host.py) and [SA domain](src/sa/) | Chrome and Firefox share capture scripts. A shell launcher starts the host, which coordinates capture and persistence. Firefox's generated load directory is not tracked. |
+| [Profile path resolution](src/profile_paths.py) | Resolve personal settings outside the checkout. The tracked `config/user_profile.defaults.yaml` is the neutral fallback. Collected databases and logs in `data/` are local, not fixtures. |
+| [Tests](tests/) and [fixtures](tests/fixtures/) | Source-controlled regressions and reviewed inputs. They are distinct from local operator data and generated verification output. |
 
-- `docs/design/CURRENT_PROJECT_CONTEXT.md` — authoritative pointer index (canonical sources of truth)
-- `docs/design/PROJECT_PRIORITY_MAP.md` — §1 current direction, §10 decision log ("what's next?")
-- `docs/design/LOCAL_FIRST_RESEARCH_WORKBENCH_SPEC.md` — v1 product / storage / sync contract
-- `README.md` — operational quickstart + protected runtime paths
-
-**Top-level layout (high level only):**
-
-| Path | What |
-|------|------|
-| `src/` | Agent, tools, DAL, API, monitor, and data ingestion (`src/news_clients/`, `src/daily_update.py` — **protected runtime path**) |
-| `data_sources/` | Data-source API clients (Finnhub, SEC EDGAR, Massive, IBKR, Alpha Vantage, EODHD, …) |
-| `extensions/sa_alpha_picks/` | Seeking Alpha browser extension + Native Messaging host |
-| `config/` | `.env`, `user_profile.yaml`, watchlists, sectors, skills |
-| `docs/` | Design docs, data/feature guides, project history |
-
-Retired offline RL, legacy scoring/Signals, and Phase D implementation bytes are
-available through Git history, not as dormant top-level packages.
-
-*For anything more detailed than this, read the canonical docs above rather than
-trusting a hand-maintained tree.*
+Start a documentation search in [design](docs/design/README.md) or the
+[plans and specs index](docs/maintenance/PLANS_AND_SPECS.md). A plan may still
+own an unverified condition even when its code shipped. Historical commit IDs
+in these records may predate the public Git root.

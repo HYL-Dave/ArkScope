@@ -2,18 +2,12 @@
 
 > Portfolio case identifiers are fictional. Historical counts and operational timestamps are unchanged. Do not use example identifiers to select live records.
 
-Status: design approved at `c9a950fa`, Stage 1 plan approved at `06915ec9`.
-Stage 1 code `596e6a87` passed Opus review; final regression and the deployment
-draft are recorded in the isolated worktree, with installed-Firefox verification
-and operator gaps still open, without a live cutover;
-see the [implementation receipt](../../maintenance/SA_HOLDING_PERIOD_STAGE1_IMPLEMENTATION_20261015.md).
-Current nonfocus inactivity cadence remains a user decision. Later stages and
-deployment are not authorized. Each stage below needs
-its own reviewed implementation plan and candidate. Production is
-`9dcb59a629135ac36f5cf73faa80b41b731d6b02`, capture schema v11.
-
-[Stage 1 implementation plan](../plans/2026-10-15-sa-holding-period-stage1.md):
-paired holding periods, article roles and bounded read contracts.
+Stage 1 (paired holding periods, article roles and bounded reads) was deployed
+and accepted. See the [implementation receipt](../../maintenance/SA_HOLDING_PERIOD_STAGE1_IMPLEMENTATION_20261015.md)
+and the [priority map](../../design/PROJECT_PRIORITY_MAP.md) for the remaining
+natural observation and later-stage gates. The design below is not a deployment
+procedure. Stage 1 acceptance does not authorize later scheduling, full review
+or restoring archived discussion.
 
 ## Purpose and Decisions
 

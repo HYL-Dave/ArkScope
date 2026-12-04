@@ -17,7 +17,16 @@ this is documentation plus test maintenance, not a runtime change.
 
 Line references and quoted status statements in the reasons below describe the
 pre-cleanup `6bffaee8` documents. They are not fresh live acceptance or line numbers
-in the condensed priority map.
+in the condensed priority map. Commits predating the public root may not be
+available in a fresh clone.
+
+## Holding-period Stage 1
+
+The Stage 1 execution checklist is retired: both deployment windows were
+accepted. Keep the [staged design](../superpowers/specs/2026-10-14-sa-holding-period-acquisition-design.md),
+[implementation receipt](SA_HOLDING_PERIOD_STAGE1_IMPLEMENTATION_20261015.md)
+and [priority map](../design/PROJECT_PRIORITY_MAP.md). The natural insertion
+sample and later review/scheduling work are not closed by retiring that checklist.
 
 ## November 13 Follow-up
 
