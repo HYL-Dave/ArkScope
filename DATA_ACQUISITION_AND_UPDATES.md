@@ -257,9 +257,8 @@ and pinned reads require `stored`. In `auto`, a selected/explicit FD primary may
 update missing or stale FD inputs under admission; SA being missing or stale
 never authorizes paid substitution. UI reads always choose `stored`.
 
-Detailed legacy metrics and peer ranking have no validated replacement in this
-delivery and return `financial_operation_not_ported`, without calling SEC,
-FD or Finnhub. Optional SEC identity, lifecycle and original-filing tools remain
+Detailed legacy valuation and automatic peer ranking are not exposed as tools.
+Optional SEC identity, lifecycle and original-filing tools remain
 separate. The Settings request cache (60 seconds, retained at most 15 minutes)
 only avoids repeated UI requests; it does not define financial fact validity.
 
@@ -300,7 +299,7 @@ recommendation; it does not make every source selectable through one policy:
 | Current quotes | IBKR snapshots | Account/feed access and price time determine whether the result is live. This is not a persistent streaming service. |
 | Historical price bars | IBKR / Massive price workers | The current recurring price job explicitly selects IBKR; Massive has worker support, not an independent recurring schedule. The financial-source switches do not govern either path. |
 | General news | Massive, Finnhub and IBKR collectors; SA market-news extension capture | API/Gateway jobs and browser capture have different prerequisites. Sources need not cover the same publishers, bodies or comments. |
-| Earnings and IPO events | Finnhub calendar jobs; separate earnings supplements in detailed financials | Implemented endpoints do not prove free-account coverage. Other providers can be evaluated without requiring a Finnhub upgrade. |
+| Earnings and IPO events | Finnhub calendar jobs | Implemented endpoints do not prove free-account coverage. Other providers can be evaluated without requiring a Finnhub upgrade. |
 | Macro observations and release events | FRED series/release jobs and Finnhub economic-calendar jobs | Series, release dates and economic events are distinct datasets, not interchangeable responses. |
 | Recommendation membership | SA Alpha Picks extension capture | Current and closed membership have separate coverage; a captured list does not prove article completeness. |
 | Research articles and discussion | SA article-body and comment extension capture | Body and comment outcomes remain separate. This does not include structured company financial pages. |
@@ -430,7 +429,6 @@ is still follow-up work.
 | Data / entrypoint | Trigger and reuse today | Important limit |
 | --- | --- | --- |
 | Common financial analysis | UI/HTTP GET is stored-only; tool `auto` may update an explicitly selected/primary FD source within admission | No paid fallback from SA; retained month/observation/read selectors do not claim latest-provider completeness |
-| Legacy detailed financials and peer comparison | Explicit `financial_operation_not_ported`; no acquisition | No validated replacement for these operations in this delivery |
 | `get_earnings_impact` | Reads retained release-calendar revisions and local daily prices; no acquisition or calendar schema installation | US exchange-session analysis, not a real-time monitor. Missing release timing, actuals or exact reaction-session prices are explicit gaps. |
 | SEC research: `list_sec_filings`, `get_sec_financial_facts`, `read_sec_filing` | Default `stored`; explicit `auto` / `refresh` can download and persist through identity, path and transport guards | Separate from legacy financial tools; the general permission hook is audit-only, not an interactive authorization engine |
 | General news | Opt-in source schedules, Run now, or the scoped `daily_update` wrapper; source-specific incremental collection | No universal query-triggered catch-up or interval-completeness guarantee |
@@ -507,8 +505,6 @@ controls these implemented paths, using one policy catalog:
 | Dataset | Selectable sources | Runtime consumers |
 | --- | --- | --- |
 | `fundamentals_analysis` | Seeking Alpha, Financial Datasets | Common reader and stored-only comparison on all four existing research channels |
-| `detailed_financials` | None | Legacy operation explicitly unavailable; existing setting is preserved, not used for acquisition |
-| `earnings_supplements` | Finnhub setting retained | No longer fetched by the retired detailed-financial operation |
 | `sa_company_financials` | Seeking Alpha | `get_sa_company_data` and stored-only `compare_financial_sources` on all four research channels; explicit extension ingestion |
 | `sa_company_valuation` | Seeking Alpha | Same local reader with `dataset=valuation` or `peers`; explicit ingestion |
 | `sa_company_estimates` | Seeking Alpha | Same local reader with `dataset=estimates` or `revisions`; explicit ingestion |
@@ -1390,11 +1386,9 @@ Owners: [research extractor](extensions/sa_alpha_picks/scrape_company_research.j
 
 The route surface does **not** select a provider for every dataset or globally
 disable that provider. News, quotes, calendars, SA captures and other Finnhub
-tools keep their existing owners. Disabling Finnhub earnings supplements does
-not disable a calendar schedule, or vice versa. Calendar hints may eventually
+tools keep their existing owners. Calendar hints may eventually
 come from another selected source; missing Finnhub coverage cannot establish a
-financial refresh deadline. Detailed valuation and peer ranking return
-`financial_operation_not_ported`; they do not fall through to FD or SEC. The
+financial refresh deadline. The
 common SA/FD reader supports the reviewed inputs and ratios described above,
 without treating raw SA tables as inputs to the legacy calculators. Massive financials
 remain unavailable rather than presented as working merely because a key or
@@ -1410,8 +1404,6 @@ or save policy only; neither contacts a data provider.
 
 `get_fundamentals_analysis` accepts `freshness` and optional `max_age_seconds`.
 These controls belong to research tools; App/HTTP GET reads always use `stored`.
-The legacy `get_detailed_financials` signature retains those arguments for
-compatibility but returns `financial_operation_not_ported` without acquisition.
 
 | Mode | Behavior |
 | --- | --- |

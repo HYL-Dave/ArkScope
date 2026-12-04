@@ -10,7 +10,7 @@ import pytest
 
 from src.data_provider_config import DataProviderConfigStore
 from src.fundamentals.cache import fundamentals_analysis_cache_key
-from src.tools.analysis_tools import get_detailed_financials, get_fundamentals_analysis
+from src.tools.analysis_tools import get_fundamentals_analysis
 from src.tools.schemas import FundamentalsResult
 from tests.test_financial_local_reuse import local, save_fd
 
@@ -183,40 +183,6 @@ def test_explicit_fd_failure_does_not_switch_to_sec(local):
     result = get_fundamentals_analysis(dal, "AAPL", source="financial_datasets", freshness="refresh")
     assert result.data_source == "none"
     assert {gap["provider"] for gap in result.acquisition_gaps} == {"financial_datasets"}
-    sec.assert_not_called()
-    http.assert_not_called()
-
-
-def test_earnings_supplements_can_be_disabled_independently(local, monkeypatch):
-    from tests.test_detailed_financials import _StaticCalculatorDouble, _price_basis
-
-    dal, http, _ = local
-    select("earnings_supplements", [])
-    monkeypatch.setattr("data_sources.financial_metrics_calculator.FinancialMetricsCalculator", _StaticCalculatorDouble)
-    monkeypatch.setattr("src.valuation_price.get_valuation_price_basis", lambda _: _price_basis())
-    finnhub = Mock(side_effect=AssertionError("disabled earnings must not call Finnhub"))
-    monkeypatch.setattr("src.tools.analyst_tools._finnhub_get", finnhub)
-    result = get_detailed_financials(dal, "AAPL")
-    assert result.gross_margin is None
-    assert result.earnings_surprises is None
-    assert result.acquisition_gaps[-1]["code"] == "financial_operation_not_ported"
-    finnhub.assert_not_called()
-    http.assert_not_called()
-
-
-def test_disabled_detailed_sec_does_not_construct_calculator(local, monkeypatch):
-    from tests.test_detailed_financials import _price_basis
-
-    dal, http, sec = local
-    select("detailed_financials", [])
-    select("earnings_supplements", [])
-    calculator = Mock(side_effect=AssertionError("disabled SEC path must not construct calculator"))
-    monkeypatch.setattr("data_sources.financial_metrics_calculator.FinancialMetricsCalculator", calculator)
-    monkeypatch.setattr("src.valuation_price.get_valuation_price_basis", lambda _: _price_basis())
-    result = get_detailed_financials(dal, "AAPL")
-    assert result.data_source == "none"
-    assert result.gross_margin is None
-    calculator.assert_not_called()
     sec.assert_not_called()
     http.assert_not_called()
 

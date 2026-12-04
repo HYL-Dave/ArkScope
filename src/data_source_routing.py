@@ -32,16 +32,12 @@ DATASETS = {
         ("seeking_alpha", "financial_datasets"), ("get_fundamentals_analysis", "compare_financial_sources"),
         ("massive",),
     ),
-    "detailed_financials": SourceDataset((), ("get_detailed_financials",)),
-    "earnings_supplements": SourceDataset(("finnhub",), ("get_detailed_financials",)),
     "sa_company_financials": SourceDataset(("seeking_alpha",), ("get_sa_company_data", "compare_financial_sources")),
     "sa_company_valuation": SourceDataset(("seeking_alpha",), ("get_sa_company_data",)),
     "sa_company_estimates": SourceDataset(("seeking_alpha",), ("get_sa_company_data",)),
 }
 SOURCE_ACCESS = {
-    "sec_edgar": "public_identity",
     "financial_datasets": "metered_requests",
-    "finnhub": "endpoint_entitlement_unverified",
     "seeking_alpha": "signed_in_browser_subscription",
 }
 

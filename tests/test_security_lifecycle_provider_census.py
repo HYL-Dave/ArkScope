@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.security_lifecycle_provider_census import (
+from tests.support.lifecycle_provider_census.oracle import (
     CENSUS_OUTCOMES,
     CensusCaseResult,
     CensusObservation,

@@ -65,7 +65,7 @@ the provider census.
 ### Task 1: Closed Census Domain and Known-Case Oracle
 
 **Files:**
-- Create: `src/security_lifecycle_provider_census.py`
+- Create: `tests/support/lifecycle_provider_census/oracle.py`
 - Create: `tests/test_security_lifecycle_provider_census.py`
 - Create: `tests/fixtures/lifecycle_provider_census/known_cases.json`
 
@@ -200,7 +200,7 @@ explicit relation requirement and confirm
 - [ ] **Step 7: Commit the pure domain slice**
 
 ```bash
-git add src/security_lifecycle_provider_census.py \
+git add tests/support/lifecycle_provider_census/oracle.py \
   tests/test_security_lifecycle_provider_census.py \
   tests/fixtures/lifecycle_provider_census/known_cases.json
 git commit -m "test(lifecycle): freeze provider authority census oracle"

@@ -5809,7 +5809,7 @@ export function getDataSourceCatalog(): Promise<DataSourceCatalog> {
   return getJSON("/providers/data-catalog", 8_000);
 }
 
-export type DataSourceDataset = "fundamentals_analysis" | "detailed_financials" | "earnings_supplements" | "sa_company_financials"
+export type DataSourceDataset = "fundamentals_analysis" | "sa_company_financials"
   | "sa_company_valuation" | "sa_company_estimates";
 
 export interface DataSourceRoute {
@@ -5817,7 +5817,7 @@ export interface DataSourceRoute {
   providers: string[] | null;
   setting_source: "default" | "profile";
   consumers: string[];
-  options: Array<{ provider: string; access: "public_identity" | "metered_requests" | "endpoint_entitlement_unverified" | "signed_in_browser_subscription" }>;
+  options: Array<{ provider: string; access: "metered_requests" | "signed_in_browser_subscription" }>;
   unimplemented: string[];
   error_code: string | null;
 }

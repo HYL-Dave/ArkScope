@@ -201,7 +201,7 @@ def registry():
 class TestRegistry:
     def test_register_all(self, registry):
         """All tools should be registered (incl. P1.2 macro_calendar)."""
-        assert len(registry.list_all()) == 62
+        assert len(registry.list_all()) == 60
 
     def test_tool_names(self, registry):
         """All expected tool names should exist."""
@@ -233,14 +233,14 @@ class TestRegistry:
         assert len(registry.list_by_category("options")) == 3
         assert len(registry.list_by_category("calculation")) == 5
         assert len(registry.list_by_category("signals")) == 0
-        assert len(registry.list_by_category("analysis")) == 19
+        assert len(registry.list_by_category("analysis")) == 17
         assert len(registry.list_by_category("portfolio")) == 11
         assert len(registry.list_by_category("execution")) == 0
 
     def test_openai_schema(self, registry):
         """OpenAI schema export should produce valid function definitions."""
         schema = registry.to_openai_schema()
-        assert len(schema) == 62
+        assert len(schema) == 60
         for tool in schema:
             assert tool["type"] == "function"
             assert "name" in tool["function"]
@@ -251,7 +251,7 @@ class TestRegistry:
     def test_anthropic_schema(self, registry):
         """Anthropic schema export should produce valid tool definitions."""
         schema = registry.to_anthropic_schema()
-        assert len(schema) == 62
+        assert len(schema) == 60
         for tool in schema:
             assert "name" in tool
             assert "description" in tool

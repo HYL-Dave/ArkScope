@@ -1,7 +1,4 @@
-"""The unported peer path must not rank incomplete or legacy financial results."""
-
-import pytest
-from unittest.mock import Mock
+"""Direct financial calculator inputs and their provenance."""
 
 
 def test_direct_calculator_keeps_reviewed_tech_inputs():
@@ -17,19 +14,3 @@ def test_direct_calculator_keeps_reviewed_tech_inputs():
     assert tech["rd_to_revenue"] == 0.1 and tech["rule_of_40"] == 45
     assert metrics["metric_basis"]["rd_to_revenue"]
     assert metrics["metric_basis"]["rule_of_40"]
-
-
-@pytest.mark.parametrize("arguments", [{}, {"ticker": "NVDA"}, {"sector": "AI Chips"},
-    {"tickers": ["AAPL", "AMD"]}, {"ticker": "UNKNOWN"}, {"tickers": []}])
-def test_unported_peer_results_are_unavailable_without_reads_or_acquisition(monkeypatch, arguments):
-    from src.tools.analysis_tools import get_peer_comparison
-    forbidden = Mock(side_effect=AssertionError("peer operation is not ported"))
-    monkeypatch.setattr("src.tools.analysis_tools.get_detailed_financials", forbidden)
-    monkeypatch.setattr("requests.sessions.Session.request", forbidden)
-    result = get_peer_comparison(object(), **arguments)
-    assert result["status"] == "unavailable"
-    assert result["error_code"] == "financial_operation_not_ported"
-    assert result["peer_count"] == 0
-    assert result["rankings"] is None and result["sector_stats"] == {}
-    assert result["comparison_matrix"] == {} and result["comparison_gaps"]
-    forbidden.assert_not_called()

@@ -68,7 +68,7 @@ def function_tool(fn):
             check_output_value(arguments)
             parsed = json.loads(arguments) if arguments else {}
             check_output_value(parsed)
-            if tool.name in {"tool_get_fundamentals_analysis", "tool_get_detailed_financials", "tool_get_sa_company_data",
+            if tool.name in {"tool_get_fundamentals_analysis", "tool_get_sa_company_data",
                              "tool_compare_financial_sources", "tool_get_sa_article_detail", "tool_get_portfolio_holdings",
                              "tool_get_sa_comment_focus", "tool_get_sa_holding_period", "tool_get_sa_article_review",
                              "tool_get_sa_article_review_evidence", "tool_get_sa_article_research"}:
@@ -135,8 +135,6 @@ def create_openai_tools(dal: "DataAccessLayer") -> List:
     )
     from src.tools.analysis_tools import (
         get_fundamentals_analysis,
-        get_detailed_financials,
-        get_peer_comparison,
         get_watchlist_overview,
         get_morning_brief,
     )
@@ -544,29 +542,6 @@ def create_openai_tools(dal: "DataAccessLayer") -> List:
             period_offset=period_offset, period_limit=period_limit))
         from src.fundamentals.tool_results import apply_financial_result_budget
         return apply_financial_result_budget(_serialize_result(result, "get_fundamentals_analysis"), dal)
-
-    @function_tool
-    def tool_get_detailed_financials(
-        ticker: str, freshness: str = "auto",
-        max_age_seconds: Annotated[Optional[int], Field(strict=True)] = None,
-    ) -> str:
-        """Unavailable: detailed valuation is not ported to the common SA/FD reader.
-        No acquisition occurs. Use get_fundamentals_analysis for statements and supported ratios.
-        """
-        result = get_detailed_financials(dal, ticker, freshness=freshness, max_age_seconds=max_age_seconds)
-        return _serialize_result(result, "get_detailed_financials")
-
-    @function_tool
-    def tool_get_peer_comparison(
-        ticker: Optional[str] = None,
-        tickers: Optional[List[str]] = None,
-        sector: Optional[str] = None,
-    ) -> str:
-        """Unavailable: comparable peer valuation inputs are not ported.
-        No acquisition or ranking occurs. Use the common financial reader for individual statements.
-        """
-        result = get_peer_comparison(dal, ticker=ticker, tickers=tickers, sector=sector)
-        return _serialize_result(result, "get_peer_comparison")
 
     def sec_function_tool(public):
         from functools import wraps
@@ -1345,8 +1320,6 @@ def create_openai_tools(dal: "DataAccessLayer") -> List:
         tool_detect_news_volume_anomaly,
         tool_detect_event_chains,
         tool_get_fundamentals_analysis,
-        tool_get_detailed_financials,
-        tool_get_peer_comparison,
         sec_function_tool(list_sec_filings),
         sec_function_tool(get_sec_financial_facts),
         sec_function_tool(read_sec_filing),

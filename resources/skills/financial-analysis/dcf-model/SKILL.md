@@ -6,7 +6,7 @@ required_params: [ticker]
 aliases: [dcf, valuation]
 category: financial-analysis
 data_sources:
-  required: [get_detailed_financials, get_fundamentals_analysis, calculate_compound_growth, calculate_dcf, calculate_weighted_scenarios, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  required: [get_fundamentals_analysis, calculate_compound_growth, calculate_dcf, calculate_weighted_scenarios, list_sec_filings, get_sec_financial_facts, read_sec_filing]
   optional: [get_analyst_consensus]
 output: report
 ---
@@ -20,8 +20,8 @@ to estimate intrinsic value and margin of safety.
 
 ## Data Source Priority
 
-1. **get_detailed_financials** — Historical financials from SEC EDGAR (revenue, FCF, margins, ROIC)
-2. **get_fundamentals_analysis** — Current market data (market cap, shares outstanding)
+1. **get_fundamentals_analysis** — Historical statements and supported metrics, with source, period and input gaps.
+2. Identify separately sourced shares and market data as of the valuation date. Do not present a historical statement as a current quote.
 3. **calculate_compound_growth** — Auditable historical growth from cited endpoints
 4. **calculate_dcf** — Discount projections and bridge enterprise value to equity value
 5. **calculate_weighted_scenarios** — Combine explicit scenario values and probabilities

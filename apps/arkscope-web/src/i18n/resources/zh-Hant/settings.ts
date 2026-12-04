@@ -767,8 +767,6 @@ const settings = {
       selectionOrder: "選用來源順序，本機資料優先",
       datasets: {
         fundamentals: "基本面分析",
-        detailed: "詳細財務指標",
-        earnings: "詳細財務：財報事件補充",
         saCompany: "已擷取的 SA 財報表格",
         saValuation: "已擷取的 SA 估值與同業資料",
         saEstimates: "已擷取的 SA 預估與修正趨勢",
@@ -782,9 +780,7 @@ const settings = {
       defaultSelection: "預設選擇",
       savedSelection: "已儲存的選擇",
       invalid: "設定無效",
-      publicSource: "公開資料",
       metered: "按請求計費",
-      entitlementUnknown: "端點權限未驗證",
       notImplemented: "尚未接入此分析工具",
       loadFailed: "無法讀取來源設定，保留的顯示值可能已過時。",
       saveFailed: "變更尚未儲存，草稿已保留。",

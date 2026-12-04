@@ -898,7 +898,7 @@ describe("bundled i18n resources", () => {
     const expectedCounts = {
       common: 80,
       shell: 55,
-      settings: 1574,
+      settings: 1570,
       research: 251,
       explore: 1841,
       portfolio: 374,
@@ -984,7 +984,7 @@ describe("bundled i18n resources", () => {
           total += actual;
         }
       }
-      expect(total, `${locale}.total`).toBe(4199);
+      expect(total, `${locale}.total`).toBe(4195);
       const research = flattenResource(localeResources.research as ResourceTree);
       expect(research.get("workspace.chooseSupportedEffort")).toBeTruthy();
       expect(research.get("workspace.stopping")).toBeTruthy();
@@ -1502,8 +1502,6 @@ describe("bundled i18n resources", () => {
       "dataSources.routing.dataset",
       "dataSources.routing.selectionOrder",
       "dataSources.routing.datasets.fundamentals",
-      "dataSources.routing.datasets.detailed",
-      "dataSources.routing.datasets.earnings",
       "dataSources.routing.choose",
       "dataSources.routing.moveUp",
       "dataSources.routing.moveDown",
@@ -1513,9 +1511,7 @@ describe("bundled i18n resources", () => {
       "dataSources.routing.defaultSelection",
       "dataSources.routing.savedSelection",
       "dataSources.routing.invalid",
-      "dataSources.routing.publicSource",
       "dataSources.routing.metered",
-      "dataSources.routing.entitlementUnknown",
       "dataSources.routing.notImplemented",
       "dataSources.routing.loadFailed",
       "dataSources.routing.saveFailed",

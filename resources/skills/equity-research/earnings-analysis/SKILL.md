@@ -6,7 +6,7 @@ required_params: [ticker]
 aliases: [earnings_review, er]
 category: equity-research
 data_sources:
-  required: [get_detailed_financials, get_analyst_consensus, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  required: [get_fundamentals_analysis, get_analyst_consensus, list_sec_filings, get_sec_financial_facts, read_sec_filing]
   optional: [get_earnings_impact, get_ticker_news]
 output: report
 ---
@@ -20,7 +20,7 @@ identify trends, and evaluate forward guidance against expectations.
 
 ## Data Source Priority
 
-1. **get_detailed_financials** — Comprehensive financial metrics from SEC EDGAR
+1. **get_fundamentals_analysis** — Retained statements and supported metrics; cite the source and period, and report missing inputs.
 2. **get_analyst_consensus** — Consensus estimates and earnings surprise history
 3. **get_earnings_impact** — Price reaction and historical earnings patterns
 4. **list_sec_filings + read_sec_filing** — Actual 10-Q/10-K for detailed segment data

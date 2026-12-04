@@ -8,7 +8,7 @@ import pytest
 
 from data_sources import financial_datasets_client as fd_module
 from src.fundamentals.cache import fundamentals_analysis_cache_key
-from src.tools.analysis_tools import get_detailed_financials, get_fundamentals_analysis
+from src.tools.analysis_tools import get_fundamentals_analysis
 from src.tools.backends.local_market_backend import LocalMarketBackend
 from src.tools.schemas import FundamentalsResult
 from tests.test_financial_datasets import MOCK_INCOME_RESPONSE, TEST_POLICY
@@ -106,23 +106,6 @@ def test_stored_financials_miss_has_no_network_or_cache_write(local, tmp_path):
     sec.assert_not_called()
 
 
-def test_detailed_stored_miss_never_queries_finnhub_or_sec(local, monkeypatch):
-    from src.tools.schemas import ValuationPriceBasis
-
-    dal, http, sec = local
-    calc = Mock(side_effect=AssertionError("stored must not build financials"))
-    finnhub = Mock(side_effect=AssertionError("stored must not query earnings"))
-    monkeypatch.setattr("data_sources.financial_metrics_calculator.FinancialMetricsCalculator", calc)
-    monkeypatch.setattr("src.tools.analyst_tools._finnhub_get", finnhub)
-    monkeypatch.setattr("src.valuation_price.get_valuation_price_basis", lambda _: ValuationPriceBasis())
-    result = get_detailed_financials(dal, "AAPL", freshness="stored")
-    assert result.acquisition_gaps
-    calc.assert_not_called()
-    finnhub.assert_not_called()
-    http.assert_not_called()
-    sec.assert_not_called()
-
-
 @pytest.mark.parametrize("refresh_days,override,expected_source", [(1, None, "financial_datasets"), (30, None, "financial_datasets"), (1, 3 * 86400, "financial_datasets")])
 def test_auto_uses_operator_policy_then_explicit_override(local, refresh_days, override, expected_source):
     dal, http, _ = local
@@ -153,19 +136,6 @@ def test_bad_config_does_not_silently_enable_acquisition(local, value):
     sec.assert_not_called()
 
 
-@pytest.mark.parametrize("freshness", ["stored", "auto", "refresh"])
-def test_unported_detailed_analysis_does_not_query_earnings(local, monkeypatch, freshness):
-    dal, http, sec = local
-    finnhub = Mock(side_effect=AssertionError("unported detailed operation must not query Finnhub"))
-    monkeypatch.setattr("src.tools.analyst_tools._finnhub_get", finnhub)
-    result = get_detailed_financials(dal, "AAPL", freshness=freshness)
-    assert result.status == "unavailable" and result.error_code == "financial_operation_not_ported"
-    assert result.gross_margin is None and result.source_observations == []
-    finnhub.assert_not_called()
-    http.assert_not_called()
-    sec.assert_not_called()
-
-
 def test_refresh_failure_never_falls_back_to_a_stored_sec_result(local):
     dal, http, sec = local
     assert dal._backend.set_financial_cache(fundamentals_analysis_cache_key("AAPL", "annual"), "AAPL",
@@ -176,21 +146,3 @@ def test_refresh_failure_never_falls_back_to_a_stored_sec_result(local):
     assert any(item["code"] == "financial_refresh_source_required" for item in result.acquisition_gaps)
     sec.assert_not_called()
     http.assert_not_called()
-
-
-@pytest.mark.parametrize("report_date", [None, "", "not-a-period"])
-def test_legacy_empty_detailed_cache_is_not_a_successful_observation(local, monkeypatch, report_date):
-    from src.fundamentals.cache import detailed_financials_cache_key
-    from src.tools.schemas import ValuationPriceBasis
-    from tests.test_detailed_financials import _static_cache_payload
-
-    dal, http, sec = local
-    data = _static_cache_payload("AAPL")
-    data.update(report_date=report_date, static_metrics={}, tech_metrics={}, valuation_inputs={})
-    assert dal._backend.set_financial_cache(detailed_financials_cache_key("AAPL"), "AAPL", data)
-    monkeypatch.setattr("src.valuation_price.get_valuation_price_basis", lambda _: ValuationPriceBasis())
-    result = get_detailed_financials(dal, "AAPL", freshness="stored")
-    assert not result.source_observations
-    assert {"provider": "financials", "code": "financial_operation_not_ported"} in result.acquisition_gaps
-    http.assert_not_called()
-    sec.assert_not_called()

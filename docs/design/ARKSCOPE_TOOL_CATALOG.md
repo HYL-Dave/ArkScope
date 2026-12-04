@@ -2,7 +2,7 @@
 
 **Updated**: 2026-10-22
 **Status**: CANONICAL current registry authority
-**Live registry**: 62 tools; agent bridges add `delegate_to_subagent` for 63
+**Live registry**: 60 tools; agent bridges add `delegate_to_subagent` for 61
 
 This document describes the current `ToolRegistry`, not removed implementations
 or possible future products. Historical catalog versions remain recoverable from
@@ -31,7 +31,7 @@ python -c "from src.tools.registry import create_default_registry; r=create_defa
 
 ## 1. Live registry
 
-### 1.1 All 62 tools
+### 1.1 All 60 tools
 
 | Tool | Category | Parameters | Current role |
 |---|---|---|---|
@@ -59,14 +59,12 @@ python -c "from src.tools.registry import create_default_registry; r=create_defa
 | `calculate_peer_statistics` | calculation | values*, target_value? | pure caller-supplied peer statistics |
 | `calculate_weighted_scenarios` | calculation | values*, weights*, labels?, current_price? | pure caller-supplied scenario weighting |
 | `get_fundamentals_analysis` | analysis | ticker*, source?, period?, freshness?, max_age_seconds?, other selectors | selected Seeking Alpha or Financial Datasets observations and explicit gaps; stored reads do not acquire |
-| `get_detailed_financials` | analysis | ticker*, freshness?, max_age_seconds? | unavailable (`financial_operation_not_ported`); does not fetch statements, prices or earnings supplements |
 | `list_sec_filings` | analysis | issuer*, forms?, filed_from?, filed_to?, include_amendments?, cursor?, limit?, freshness? | receipt-bound whole filing observations with full sources |
 | `get_sec_financial_facts` | analysis | issuer*, metrics?, concepts?, fact_ids?, accession?, as_of?, period?, start?, end?, revisions?, cursor?, limit?, freshness? | exact decimal facts, revisions and immutable source provenance |
 | `read_sec_filing` | analysis | filing_id*, document_id?, section_id?, query?, capture_id?, cursor?, max_chars?, freshness? | stored document indexes and whole cited UTF-8 passages |
 | `get_insider_trades` | analysis | ticker*, limit? | recent SEC Form 4 non-derivative transactions; registered for the native OpenAI and Anthropic API tools, not the ChatGPT or Claude Code subscription allowlists |
 | `get_watchlist_overview` | analysis | none | watchlist price and raw-news overview |
 | `get_morning_brief` | analysis | none | deterministic raw-news activity brief |
-| `get_peer_comparison` | analysis | ticker?, tickers?, sector? | unavailable (`financial_operation_not_ported`); no comparison matrix or rankings |
 | `get_earnings_impact` | analysis | ticker*, quarters? | earnings and price-reaction facts |
 | `get_analyst_consensus` | analysis | ticker* | provider-native analyst consensus |
 | `check_data_freshness` | analysis | none | local freshness evidence |

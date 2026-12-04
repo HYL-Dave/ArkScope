@@ -670,19 +670,6 @@ def _listing_explicit_inactive(
     return False
 
 
-def _listing_not_found(
-    evidence: tuple[_Evidence, ...], ticker: str, authority: str
-) -> bool:
-    expected = authority.lower()
-    return any(
-        component is not None
-        and component[0] == expected
-        and _listing_status(row) == "not_found"
-        for row in _listing_records(evidence, ticker)
-        for component in (_listing_component(row),)
-    )
-
-
 def _nasdaq_not_found_complete(evidence: tuple[_Evidence, ...], ticker: str) -> bool:
     directories = {
         _text((_listing_snapshot(row) or {}).get("directory"))

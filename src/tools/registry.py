@@ -640,8 +640,6 @@ class ToolRegistry:
     def _register_analysis_tools(self) -> None:
         from .analysis_tools import (
             get_fundamentals_analysis,
-            get_detailed_financials,
-            get_peer_comparison,
             get_watchlist_overview,
             get_morning_brief,
         )
@@ -678,25 +676,6 @@ class ToolRegistry:
                 ToolParameter("read_id", "string", "Unchanged read identity; required after page zero", required=False),
                 ToolParameter("period_offset", "integer", "Period offset, zero or greater", required=False, default=0),
                 ToolParameter("period_limit", "integer", "Periods per statement, 1..8", required=False, default=4),
-            ],
-        ))
-
-        self.register(ToolDefinition(
-            name="get_detailed_financials",
-            result_policy=PUBLIC_JSON,
-            description=(
-                "Unavailable: the legacy SEC detailed valuation operation has not been ported. "
-                "Returns financial_operation_not_ported without acquisition. "
-                "Use get_fundamentals_analysis for supported SA/FD statements and input gaps."
-            ),
-            function=get_detailed_financials,
-            category="analysis",
-            parameters=[
-                ToolParameter("ticker", "string", "Stock ticker symbol"),
-                ToolParameter("freshness", "string", "Auto local reuse, stored only, or explicit refresh",
-                              required=False, default="auto", enum=["auto", "stored", "refresh"]),
-                ToolParameter("max_age_seconds", "integer", "Optional acquisition-age override for auto/stored; omit for refresh",
-                              required=False),
             ],
         ))
 
@@ -738,30 +717,6 @@ class ToolRegistry:
             requires_dal=True,
             parameters=[],
         ))
-
-        self.register(ToolDefinition(
-            name="get_peer_comparison",
-            result_policy=PUBLIC_JSON,
-            description=(
-                "Unavailable: comparable peer valuation inputs have not been ported. "
-                "No acquisition or rankings. Read individual statements with get_fundamentals_analysis."
-            ),
-            function=get_peer_comparison,
-            category="analysis",
-            requires_dal=True,
-            parameters=[
-                ToolParameter("ticker", "string",
-                              "Target ticker to rank vs peers (auto-detects sector)",
-                              required=False),
-                ToolParameter("tickers", "array",
-                              "Explicit list of tickers for custom peer group",
-                              required=False),
-                ToolParameter("sector", "string",
-                              "Sector name from sectors.yaml (e.g. AI_CHIPS, FINTECH)",
-                              required=False),
-            ],
-        ))
-
 
         # Earnings impact analysis (Batch 3c)
         from .earnings_tools import get_earnings_impact

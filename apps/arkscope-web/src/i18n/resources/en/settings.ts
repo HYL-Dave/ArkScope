@@ -768,8 +768,6 @@ const settings = {
       selectionOrder: "Selected sources, local data first",
       datasets: {
         fundamentals: "Fundamental analysis",
-        detailed: "Detailed financial metrics",
-        earnings: "Detailed financials: earnings supplement",
         saCompany: "Captured SA financial tables",
         saValuation: "Captured SA valuations and peers",
         saEstimates: "Captured SA estimates and revisions",
@@ -783,9 +781,7 @@ const settings = {
       defaultSelection: "Default selection",
       savedSelection: "Saved selection",
       invalid: "Invalid configuration",
-      publicSource: "Public data",
       metered: "Metered requests",
-      entitlementUnknown: "Endpoint access unverified",
       notImplemented: "Not connected to this analysis tool",
       loadFailed: "Source settings are unavailable. Retained values may be outdated.",
       saveFailed: "Changes were not saved. Your draft is retained.",

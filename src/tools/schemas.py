@@ -265,10 +265,7 @@ class ValuationPriceBasis(BaseModel):
 
 
 class DetailedFinancials(BaseModel):
-    """Legacy detailed valuation compatibility shape.
-
-    The active tool returns financial_operation_not_ported without acquisition.
-    """
+    """Legacy detailed valuation data shape, not an active research tool."""
     ticker: str
     status: ReadStatus = "unavailable"
     error_code: Optional[str] = None

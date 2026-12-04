@@ -540,56 +540,6 @@ def get_anthropic_tools() -> List[Dict[str, Any]]:
             }
         },
         {
-            "name": "get_detailed_financials",
-            "description": (
-                "Unavailable: detailed valuation has not been ported. No acquisition occurs. "
-                "Use get_fundamentals_analysis for supported SA/FD statements and input gaps."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "ticker": {
-                        "type": "string",
-                        "description": "Stock ticker symbol"
-                    },
-                    "freshness": {
-                        "type": "string", "enum": ["auto", "stored", "refresh"], "default": "auto"
-                    },
-                    "max_age_seconds": {
-                        "type": "integer", "minimum": 0,
-                        "description": "Optional override for both reuse windows; omit for refresh."
-                    }
-                },
-                "required": ["ticker"]
-            }
-        },
-        {
-            "name": "get_peer_comparison",
-            "description": (
-                "Unavailable: comparable peer valuation inputs have not been ported. "
-                "No acquisition or rankings. Read individual statements with get_fundamentals_analysis."
-            ),
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "ticker": {
-                        "type": "string",
-                        "description": "Target ticker to rank vs peers"
-                    },
-                    "tickers": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Explicit peer list (overrides sector)"
-                    },
-                    "sector": {
-                        "type": "string",
-                        "description": "Sector from sectors.yaml (e.g. AI_CHIPS)"
-                    }
-                },
-                "required": []
-            }
-        },
-        {
             "name": "get_insider_trades",
             "description": (
                 "Get recent insider trades (SEC Form 4) for a ticker. Fully parsed: "
@@ -1479,8 +1429,6 @@ def execute_tool(
     )
     from src.tools.analysis_tools import (
         get_fundamentals_analysis,
-        get_detailed_financials,
-        get_peer_comparison,
         get_watchlist_overview,
         get_morning_brief,
     )
@@ -1620,18 +1568,6 @@ def execute_tool(
             days=tool_input.get("days", 30)
         ),
         "get_fundamentals_analysis": lambda: get_fundamentals_analysis(dal, **tool_input),
-        "get_detailed_financials": lambda: get_detailed_financials(
-            dal,
-            tool_input["ticker"],
-            freshness=tool_input.get("freshness", "auto"),
-            max_age_seconds=tool_input.get("max_age_seconds"),
-        ),
-        "get_peer_comparison": lambda: get_peer_comparison(
-            dal,
-            ticker=tool_input.get("ticker"),
-            tickers=tool_input.get("tickers"),
-            sector=tool_input.get("sector"),
-        ),
         "get_insider_trades": lambda: get_insider_trades(
             ticker=tool_input["ticker"],
             limit=tool_input.get("limit", 10),
@@ -1843,7 +1779,7 @@ def execute_tool(
         return json.dumps({"error": exc.code})
 
     try:
-        if tool_name in {"get_fundamentals_analysis", "get_detailed_financials", "get_sa_article_detail",
+        if tool_name in {"get_fundamentals_analysis", "get_sa_article_detail",
                          "get_portfolio_holdings", "get_sa_comment_focus", "get_sa_holding_period",
                          "get_sa_article_review", "get_sa_article_review_evidence", "get_sa_article_research"}:
             allowed = next(item["input_schema"]["properties"] for item in get_anthropic_tools()

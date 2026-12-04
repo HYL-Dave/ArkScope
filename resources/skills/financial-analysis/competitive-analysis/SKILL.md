@@ -6,8 +6,8 @@ required_params: [ticker]
 aliases: [competitive, moat]
 category: financial-analysis
 data_sources:
-  required: [get_fundamentals_analysis, get_peer_comparison, get_ticker_news, list_sec_filings, get_sec_financial_facts, read_sec_filing]
-  optional: [get_detailed_financials]
+  required: [get_fundamentals_analysis, get_ticker_news, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  optional: [calculate_peer_statistics]
 output: report
 ---
 
@@ -21,10 +21,9 @@ durability of competitive advantages (moat), and identify emerging threats.
 ## Data Source Priority
 
 1. **get_fundamentals_analysis** — Financial metrics for comparison
-2. **get_peer_comparison** — Quantitative peer benchmarking
+2. **calculate_peer_statistics** — Compare sourced values for a named peer set on the same basis
 3. **get_ticker_news** — Company-specific competitive developments in ArkScope's local news store
-4. **get_detailed_financials** — Margin trends, R&D intensity, SBC
-5. **list_sec_filings + read_sec_filing** — Management commentary on competition, risk factors
+4. **list_sec_filings + read_sec_filing** — Management commentary on competition, risk factors
 
 ## Workflow
 

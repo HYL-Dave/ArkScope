@@ -40,7 +40,7 @@ from data_sources.lifecycle_provider_census_transport import (  # noqa: E402
     NASDAQ_LISTED_URL,
     OTHER_LISTED_URL,
 )
-from src.security_lifecycle_provider_census import (  # noqa: E402
+from tests.support.lifecycle_provider_census.oracle import (  # noqa: E402
     CENSUS_OUTCOMES,
     CensusObservation,
     classify_known_case,

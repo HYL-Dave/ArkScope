@@ -1,12 +1,4 @@
-"""
-Analysis tool functions (6 tools).
-
-14. get_fundamentals_analysis — Fundamental data with derived metrics
-16. get_watchlist_overview    — Summary of all watchlist tickers
-17. get_morning_brief         — Personalized morning briefing
-18. get_detailed_financials   — Explicit unavailable legacy operation
-19. get_peer_comparison       — Explicit unavailable legacy operation
-"""
+"""Fundamentals, watchlist overview, and morning briefing tools."""
 
 from __future__ import annotations
 
@@ -20,7 +12,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from .data_access import DataAccessLayer
 
-from .schemas import DetailedFinancials, FinancialStatement, FundamentalsResult
+from .schemas import FinancialStatement, FundamentalsResult
 
 logger = logging.getLogger(__name__)
 
@@ -389,26 +381,3 @@ def get_morning_brief(
         "sector_highlights": sector_highlights,
         "notable_news": notable_news[:5],
     }
-
-
-def get_detailed_financials(
-    dal: DataAccessLayer, ticker: str, freshness: str = "auto", max_age_seconds: Optional[int] = None,
-) -> DetailedFinancials:
-    """Legacy SEC detailed valuation is not a supported SA/FD operation."""
-    return DetailedFinancials(ticker=ticker.strip().upper(), data_source="none", status="unavailable",
-        error_code="financial_operation_not_ported",
-        acquisition_gaps=[{"provider": "financials", "code": "financial_operation_not_ported"}],
-        metric_gaps={"detailed_valuation": "qualified_price_and_reviewed_valuation_inputs_required"},
-        source_routes=[{"dataset": "detailed_financials", "configured_sources": [],
-                        "selected_source": None, "selection_policy": "operation_not_ported"}])
-
-
-def get_peer_comparison(
-    dal, ticker: Optional[str] = None, tickers: Optional[List[str]] = None, sector: Optional[str] = None,
-) -> dict:
-    """Do not label empty or noncomparable legacy outputs as peer coverage."""
-    return {"status": "unavailable", "error_code": "financial_operation_not_ported",
-            "target_ticker": ticker.strip().upper() if isinstance(ticker, str) else None,
-            "peer_count": 0, "comparison_matrix": {}, "rankings": None, "sector_stats": {},
-            "comparison_gaps": {"peer_valuation": {"code": "comparable_same_basis_inputs_required"}},
-            "required_action": "use_common_financial_read_with_explicit_source"}

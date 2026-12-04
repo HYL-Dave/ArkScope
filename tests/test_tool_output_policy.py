@@ -34,10 +34,10 @@ JSON_TOOLS = (
     "calculate_compound_growth", "calculate_dcf", "calculate_greeks",
     "calculate_implied_valuation", "calculate_peer_statistics", "calculate_weighted_scenarios",
     "delete_memory", "detect_event_chains", "detect_news_volume_anomaly",
-    "get_analyst_consensus", "get_current_quote", "get_detailed_financials",
+    "get_analyst_consensus", "get_current_quote",
     "get_earnings_impact", "get_fundamentals_analysis", "get_insider_trades",
     "get_iv_skew_analysis", "get_morning_brief", "get_news_brief", "get_option_chain",
-    "get_peer_comparison", "get_portfolio_analysis", "get_portfolio_holdings",
+    "get_portfolio_analysis", "get_portfolio_holdings",
     "get_price_change", "get_report", "get_sa_alpha_picks", "get_sa_article_detail", "get_sa_holding_period",
     "get_sa_article_review", "get_sa_article_review_evidence", "get_sa_article_research",
     "get_sa_articles", "get_sa_comment_focus", "get_sa_company_data", "compare_financial_sources", "get_sa_digest", "get_sa_feed",
@@ -118,7 +118,7 @@ def test_new_registration_has_explicit_none_default_and_is_not_admitted():
 
 def test_registry_matches_the_complete_tool_source_inventory():
     registry = create_default_registry()
-    assert len(registry.list_all()) == 62
+    assert len(registry.list_all()) == 60
     assert set(registry.list_names()) == set(JSON_TOOLS) | set(TEXT_TOOLS) | set(SEC_TOOLS)
     assert registry.get("delegate_to_subagent") is None
 

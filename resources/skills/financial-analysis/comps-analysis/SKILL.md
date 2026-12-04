@@ -6,8 +6,8 @@ required_params: [ticker]
 aliases: [comps, comp]
 category: financial-analysis
 data_sources:
-  required: [get_fundamentals_analysis, get_detailed_financials, calculate_peer_statistics, calculate_implied_valuation, list_sec_filings, get_sec_financial_facts, read_sec_filing]
-  optional: [get_peer_comparison]
+  required: [get_fundamentals_analysis, calculate_peer_statistics, calculate_implied_valuation, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  optional: [get_sa_company_data]
 output: report
 ---
 
@@ -20,17 +20,16 @@ and comparing valuation multiples to determine relative value.
 
 ## Data Source Priority
 
-1. **get_detailed_financials** — SEC EDGAR fundamentals (EV/EBITDA, EV/Revenue, PEG, ROIC, margins)
-2. **get_fundamentals_analysis** — IBKR snapshot (P/E, P/B, P/S, market cap, real-time)
-3. **get_peer_comparison** — Pre-built peer group with comparative metrics
-4. **list_sec_filings + read_sec_filing** — Recent 10-K/10-Q for segment data and guidance
-5. **calculate_peer_statistics** — Auditable peer aggregates and outlier flags
-6. **calculate_implied_valuation** — Explicit multiple-to-value calculations
+1. **get_fundamentals_analysis** — Read the same period, currency and statement basis for each company.
+2. **get_sa_company_data** — Read a captured peer table when available; distinguish provider-selected peers from your own selection.
+3. **list_sec_filings + read_sec_filing** — Recent 10-K/10-Q for segment data and guidance
+4. **calculate_peer_statistics** — Auditable peer aggregates and outlier flags
+5. **calculate_implied_valuation** — Explicit multiple-to-value calculations
 
 ## Workflow
 
 ### Step 1: Identify Peer Group
-- Start with get_peer_comparison for {ticker} to get pre-built peer list
+- Start with named peers or the captured peer table for {ticker}; identify the source of the peer set.
 - Validate peers by checking:
   - Similar market cap range (0.5x to 2x)
   - Same industry/sub-industry

@@ -16,9 +16,8 @@ quote does not establish all account entitlements or trading readiness.
 ## This Slice
 
 - [x] RED-first defaults, repeat requests, stored-only side effects and concurrency.
-- [x] One acquisition-age policy for FD and the two legacy SEC financial tools.
+- [x] One acquisition-age policy for FD reads.
 - [x] Four-channel fundamental-analysis `freshness=auto|stored|refresh`, optional strict integer age.
-- [x] Detailed-financials Finnhub supplements use a separate short reuse window.
 - [x] Related regression and frozen-revision complete backend/frontend acceptance.
 - [x] Local merge, main-tree recheck and cleanup of this slice's branch/worktrees.
 
@@ -51,7 +50,7 @@ this legacy response cache is not a versioned financial archive.
 
 An unsuccessful or ambiguous SEC/Finnhub fetch is not a fresh empty dataset.
 No automatic stale fallback after an explicit refresh failure. Qualified local
-valuation prices are recomputed on each detailed-financials read, never stored
+valuation prices are not stored
 inside a reusable static financial payload. Live quote/portfolio requirements
 are not weakened by this policy.
 
@@ -67,8 +66,8 @@ does not confer permission to spend externally.
 Tests use isolated databases and fake transports. No production data changes,
 provider HTTP, Gateway calls, purchases, App restart or push are authorized here.
 
-The existing OAuth allowlists exclude `get_detailed_financials`; this slice does
-not expand authorization. Its registry and two API-key adapters expose the same
-controls, and the two OAuth refusals remain pinned. Obsolete FD-only arguments
+This slice does not expand the OAuth allowlists. The common financial reader
+exposes the same freshness controls across its registered adapters.
+Obsolete FD-only arguments
 are rejected rather than silently ignored by native adapters (which would turn
 an old stored-only call into automatic acquisition).

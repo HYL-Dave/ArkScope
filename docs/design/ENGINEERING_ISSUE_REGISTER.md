@@ -281,7 +281,7 @@ Each entry records:
 
 - `status`: `closed`
 - `observed_at`: `2026-07-31`
-- `impact`: The registered `get_detailed_financials` agent tool can calculate
+- `impact`: The former detailed-valuation tool could calculate
   market cap and related valuation ratios from the last close in a historical
   repository CSV while describing that value as current. On the observation
   date, the newest CSV bar was 2026-07-02. A cache miss can therefore turn a
@@ -299,7 +299,7 @@ Each entry records:
     its final close, and labels it current without a freshness test; and
   - the 2026-07-31 read-only census found 225 15-minute CSVs for 150 tickers
     with a global latest timestamp of `2026-07-02T10:15:00-04:00`;
-  - the 2026-08-01 consumer census found that `get_peer_comparison`,
+  - the 2026-08-01 consumer census found that the former peer-ranking tool,
     `daily_update`, and `FileBackend` also inherit or advertise the old price
     path, while current training does not consume the 300 price CSVs;
   - current training help, data/formula guides, and the canonical local-first

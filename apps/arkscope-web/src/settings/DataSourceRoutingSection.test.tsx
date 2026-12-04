@@ -45,16 +45,6 @@ function fixture(): DataSourceRoutesResponse {
         unimplemented: ["massive"], error_code: null,
       },
       {
-        dataset: "detailed_financials", providers: ["sec_edgar"],
-        options: [{ provider: "sec_edgar", access: "public_identity" }],
-        setting_source: "default", consumers: ["get_detailed_financials"], unimplemented: [], error_code: null,
-      },
-      {
-        dataset: "earnings_supplements", providers: ["finnhub"],
-        options: [{ provider: "finnhub", access: "endpoint_entitlement_unverified" }],
-        setting_source: "default", consumers: ["get_detailed_financials"], unimplemented: [], error_code: null,
-      },
-      {
         dataset: "sa_company_financials", providers: ["seeking_alpha"],
         options: [{ provider: "seeking_alpha", access: "signed_in_browser_subscription" }],
         setting_source: "default", consumers: ["get_sa_company_data"], unimplemented: [], error_code: null,
@@ -235,9 +225,9 @@ describe("DataSourceRoutingSection", () => {
     expect(cache.inspect(key).status).toBe("missing");
     expect(putFinancialDatasetsBudget).not.toHaveBeenCalled();
   });
-  it("shows actual adapter scope and unverified Finnhub access without activating paid requests", async () => {
+  it("shows only supported financial routes without activating paid requests", async () => {
     await render();
-    expect(host.textContent).toContain("Endpoint access unverified");
+    expect(host.querySelectorAll(".data-route-row")).toHaveLength(4);
     expect(host.textContent).toContain("A subscription upgrade alone cannot enable financial acquisition");
     expect(host.textContent).toContain("support the common financial read and reviewed ratios");
     expect(host.textContent).toContain("Request limits not configured");
@@ -308,8 +298,8 @@ describe("DataSourceRoutingSection", () => {
   it("retains another row's unsaved draft when a save invalidates the shared read cache", async () => {
     await render();
     await click(source(`${FUNDAMENTALS}: Seeking Alpha`));
-    await click(source("Detailed financials: earnings supplement: Finnhub"));
-    await click(button("Save sources: Detailed financials: earnings supplement"));
+    await click(source("Captured SA financial tables: Seeking Alpha"));
+    await click(button("Save sources: Captured SA financial tables"));
     expect(source(`${FUNDAMENTALS}: Seeking Alpha`).checked).toBe(false);
     expect(button(`Save sources: ${FUNDAMENTALS}`).disabled).toBe(false);
     expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));

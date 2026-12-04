@@ -188,23 +188,6 @@ def test_financial_overflow_storage_failure_still_cannot_admit_sliced_json(wrapp
     assert json.loads(result)["error_code"] == "financial_read_page_too_large"
 
 
-def test_retired_detailed_and_peer_paths_do_not_acquire(financial_local, monkeypatch):
-    from src.tools.analysis_tools import get_detailed_financials, get_peer_comparison
-    dal, http, sec = financial_local
-    forbidden = Mock(side_effect=AssertionError("unported financial operation must not acquire"))
-    monkeypatch.setattr("data_sources.financial_metrics_calculator.FinancialMetricsCalculator", forbidden)
-    monkeypatch.setattr("src.tools.analyst_tools._finnhub_get", forbidden)
-    result = get_detailed_financials(dal, "AAPL").model_dump()
-    assert result["status"] == "unavailable" and result["error_code"] == "financial_operation_not_ported"
-    assert result["data_source"] == "none" and result["metric_gaps"]
-    peers = get_peer_comparison(dal, tickers=["AAPL", "AMD"])
-    assert peers["status"] == "unavailable" and peers["error_code"] == "financial_operation_not_ported"
-    assert not peers.get("rankings") and not peers.get("comparison_matrix")
-    forbidden.assert_not_called()
-    http.assert_not_called()
-    sec.assert_not_called()
-
-
 def test_evidence_packet_keeps_sa_month_and_basis(financial_local, monkeypatch):
     from src.evidence_packet import gather_evidence
     save_capture(sa_payload())

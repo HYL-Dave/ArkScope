@@ -41,7 +41,7 @@ def test_get_is_provider_free_and_does_not_persist_defaults(settings_client, loc
     assert response.status_code == 200
     result = response.json()
     assert {row["dataset"] for row in result["routes"]} == {
-        "fundamentals_analysis", "detailed_financials", "earnings_supplements", "sa_company_financials",
+        "fundamentals_analysis", "sa_company_financials",
         "sa_company_valuation", "sa_company_estimates",
     }
     assert all(row["setting_source"] == "default" for row in result["routes"])
@@ -82,10 +82,10 @@ def test_invalid_selection_is_rejected_atomically(settings_client, body):
     assert store.get_setting(key) == '["financial_datasets"]'
 
 
-def test_unknown_dataset_and_unimplemented_detailed_fd_are_not_admitted(settings_client):
+def test_unknown_dataset_and_unsupported_provider_are_not_admitted(settings_client):
     client, _ = settings_client
     assert client.put("/providers/data-routes/news", json={"providers": []}).status_code == 404
-    assert client.put("/providers/data-routes/detailed_financials",
+    assert client.put("/providers/data-routes/sa_company_financials",
                       json={"providers": ["financial_datasets"]}).status_code == 422
 
 

@@ -110,7 +110,6 @@ def test_all_schema_exporters_offer_freshness_options():
     for name, required in (
         ("get_current_quote", {"max_age_seconds"}),
         ("get_fundamentals_analysis", {"period", "freshness", "max_age_seconds"}),
-        ("get_detailed_financials", {"freshness", "max_age_seconds"}),
     ):
         assert required <= {p.name for p in registry.get(name).parameters}
         native_anthropic = next(t for t in get_anthropic_tools() if t["name"] == name)
@@ -123,8 +122,7 @@ def test_all_schema_exporters_offer_freshness_options():
 @pytest.mark.parametrize("channel,name", [
     (channel, name)
     for channel in ("openai", "anthropic", "chatgpt", "claude")
-    for name in ("get_current_quote", "get_fundamentals_analysis", "get_detailed_financials")
-    if name != "get_detailed_financials" or channel in ("openai", "anthropic")
+    for name in ("get_current_quote", "get_fundamentals_analysis")
 ])
 def test_invalid_age_is_not_coerced_into_acquisition_authority(channel, age, name, monkeypatch):
     from src.tools import current_quote
@@ -156,11 +154,3 @@ def test_retired_fd_only_arguments_cannot_silently_enable_auto_acquisition(chann
     }, object()))
     assert result
     access.assert_not_called()
-
-
-def test_detailed_financials_remains_outside_oauth_allowlists():
-    from src.auth_drivers.claude_code_sdk_driver import _RESEARCH_READONLY_TOOLS as claude
-    from src.auth_drivers.chatgpt_oauth_driver import _RESEARCH_READONLY_TOOLS as chatgpt
-
-    assert "get_detailed_financials" not in claude
-    assert "get_detailed_financials" not in chatgpt

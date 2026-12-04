@@ -72,7 +72,7 @@ def test_comparison_copy_matches_its_supported_sources():
 def test_legacy_detailed_schema_does_not_promise_an_active_operation():
     description = DetailedFinancials.model_json_schema()["description"]
     assert "legacy" in description.lower()
-    assert "financial_operation_not_ported" in description
+    assert "not an active research tool" in description
 
 
 def test_old_formula_reference_points_to_current_financial_contract():

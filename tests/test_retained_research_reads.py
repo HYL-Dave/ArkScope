@@ -586,7 +586,7 @@ def test_all_exporters_admit_only_the_intended_new_tools_and_publish_paging():
     required = {"get_sa_article_detail", "get_sa_comment_focus", "get_portfolio_holdings", "get_sa_holding_period",
                 "get_sa_article_review", "get_sa_article_review_evidence", "get_sa_article_research"}
     assert chatgpt == claude and len(chatgpt) == 31 and required <= chatgpt
-    assert not {"save_report", "save_memory", "web_browse", "get_detailed_financials"} & chatgpt
+    assert not {"save_report", "save_memory", "web_browse", "get_option_chain"} & chatgpt
     for name in ("deep_researcher", "data_summarizer"):
         assert required | {"get_sa_feed"} <= set(SUBAGENT_REGISTRY[name].tool_names)
     registry = create_default_registry()

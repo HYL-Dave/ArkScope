@@ -219,7 +219,7 @@ def test_oauth_rejects_unknown_calculator_arguments(oauth):
 
 @pytest.mark.parametrize("channel", ["chatgpt", "claude"])
 @pytest.mark.parametrize("name", [
-    "save_report", "save_memory", "web_browse", "get_detailed_financials", "calculate_greeks",
+    "save_report", "save_memory", "web_browse", "get_option_chain", "calculate_greeks",
 ])
 def test_oauth_calculator_exposure_does_not_admit_other_tools(channel, name, registry):
     from src.auth_drivers.chatgpt_oauth_driver import OpenAIChatGPTOAuthDriver

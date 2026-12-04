@@ -231,9 +231,8 @@ export function DataSourceRoutingSection({ settingsReadCache, onNavigationGuardC
                   </label>
                   <span className="muted tiny data-route-access">
                     {access === "metered_requests" ? t(($) => $.dataSources.routing.metered)
-                      : access === "endpoint_entitlement_unverified" ? t(($) => $.dataSources.routing.entitlementUnknown)
-                        : access === "signed_in_browser_subscription" ? t(($) => $.dataSources.catalog.requirements.signed_in_browser_subscription)
-                        : t(($) => $.dataSources.routing.publicSource)}
+                      : access === "signed_in_browser_subscription" ? t(($) => $.dataSources.catalog.requirements.signed_in_browser_subscription)
+                        : null}
                   </span>
                   {row.options.length > 1 ? <div className="data-route-actions">
                     <IconButton size="compact" label={t(($) => $.dataSources.routing.moveUp, { provider: name })}
