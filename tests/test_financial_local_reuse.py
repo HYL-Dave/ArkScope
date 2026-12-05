@@ -16,6 +16,7 @@ from tests.test_financial_datasets import MOCK_INCOME_RESPONSE, TEST_POLICY
 
 @pytest.fixture
 def local(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARKSCOPE_LOCK_DIR", str(tmp_path / "locks"))
     backend = LocalMarketBackend(market_db=str(tmp_path / "market.db"))
     monkeypatch.setattr(fd_module, "_FILE_CACHE_DIR", tmp_path / "fd")
     http = Mock(side_effect=AssertionError("this test must not access a provider"))
