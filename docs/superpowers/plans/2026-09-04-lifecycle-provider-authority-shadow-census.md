@@ -32,8 +32,7 @@ binding.
 - The closed result vocabulary is `confirmed | contradicted | coverage_limited
   | not_entitled | credential_unavailable | provider_unavailable | ambiguous`.
 - Only `confirmed` is authority evidence.
-- No adapter in this plan may be imported by
-  `src/service/security_lifecycle_automation_scheduler.py`.
+- The census is offline test tooling. It cannot schedule production checks.
 - No provider call, credential read, further production database access,
   migration, authority change, App restart, merge, or push occurs without its
   own gate.
@@ -282,13 +281,8 @@ and 14 MiB aggregate ceiling. Reject any unknown event type, malformed date,
 duplicate stable identity, response `next_url`, or request URL containing a
 credential. Do not reuse or modify production `ListingRequestBudget`.
 
-- [ ] **Step 4: Add a structural non-integration owner**
-
-```python
-def test_shadow_transport_is_not_imported_by_scheduler():
-    source = Path("src/service/security_lifecycle_automation_scheduler.py").read_text()
-    assert "lifecycle_provider_census_transport" not in source
-```
+- **Historical step 4:** the background scan was retired. Production market
+  checks are operator-initiated; the census runner remains test-only.
 
 - [ ] **Step 5: Run GREEN and reverse mutations**
 

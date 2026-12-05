@@ -20,20 +20,15 @@ class _GetOnly:
 
 def _build_due_context(tmp_path, *, with_portfolio_schema: bool = False):
     from src.profile_state import ProfileStateStore
-    from src.security_lifecycle import (
-        LifecycleObservation,
-        ObservationKind,
-        SecurityLifecycleStore,
-    )
+    from src.security_lifecycle_provider_store import ProviderCheckStore
+    from src.security_lifecycle_schema import create_market_schema, create_profile_schema
     from src.security_lifecycle_investigation import (
         SecurityLifecycleInvestigationStore,
         observation_fingerprint,
     )
     from src.ticker_identity_schema import create_ticker_identity_schema
     from src.ticker_identity_service import TickerIdentityService
-    from src.ticker_identity_transition import (
-        TransitionOptions, TickerIdentityTransitionStore, build_transition_preview,
-    )
+    from src.ticker_identity_transition import TransitionOptions
 
     market_path = tmp_path / "market_data.db"
     profile_path = tmp_path / "profile_state.db"
@@ -44,33 +39,20 @@ def _build_due_context(tmp_path, *, with_portfolio_schema: bool = False):
         from src.portfolio_state import PortfolioStore
 
         PortfolioStore(profile_path)
-    market_conn = sqlite3.connect(market_path)
-    market_store = SecurityLifecycleStore(market_conn)
-    market_store.upsert_observation(
-        LifecycleObservation(
-            ticker="OLD",
-            cik="0000000000",
-            issuer_name="Old Issuer Inc.",
-            filing_date="2026-08-22",
-            source="sec_edgar",
-            source_ref="due-ref",
-            filing_form="8-K",
-            filing_items=("3.01",),
-            evidence_url="https://www.sec.gov/Archives/example/due.htm",
-            description="The tracked security will continue as NEW.",
-            observed_at="2026-08-23T00:00:00Z",
-            kinds=(ObservationKind("listing_status_review", "2026-08-25"),),
-        )
-    )
-    observation = market_store.get_observation("sec_edgar", "due-ref", "OLD")
+    with sqlite3.connect(market_path) as conn:
+        create_market_schema(conn)
+    with sqlite3.connect(profile_path) as conn:
+        create_profile_schema(conn)
+    checks = ProviderCheckStore(profile_path)
+    checks.record(ticker="OLD", at="2026-08-23T00:00:00Z", evidence=(), diagnostics={})
+    observation = checks.latest()["OLD"]["observation"]
     fingerprint = observation_fingerprint(observation)
-    market_conn.close()
 
     profile_conn = sqlite3.connect(profile_path)
     investigation = SecurityLifecycleInvestigationStore(profile_conn)
     case_id = investigation.ensure_case(
-        source="sec_edgar",
-        source_ref="due-ref",
+        source=observation["source"],
+        source_ref=observation["source_ref"],
         ticker="OLD",
         at="2026-08-23T00:00:00Z",
     )
@@ -115,20 +97,10 @@ def _build_due_context(tmp_path, *, with_portfolio_schema: bool = False):
         clock=lambda: "2026-08-25T13:00:00Z",
     )
     options = TransitionOptions(execute_on="2026-08-25")
-    # Seed an already-approved legacy receipt through its retained schema owner.
-    # Fresh SEC cases no longer enter the service's current-case read path.
-    with sqlite3.connect(profile_path) as conn:
-        store = SecurityLifecycleInvestigationStore(conn)
-        preview = build_transition_preview(
-            conn, case={"case_id": case_id, "source": "sec_edgar", "ticker": "OLD"},
-            assessment=store.get_assessment(assessment_id),
-            proposals=store.project_proposals(case_id, observation_fingerprint_sha256=fingerprint),
-            observation_fingerprint_sha256=fingerprint, sources=("manual_lists",),
-            options=options, at="2026-08-25T13:00:00Z",
-        )
-        transition = TickerIdentityTransitionStore(conn, clock=lambda: "2026-08-25T13:00:00Z").approve(
-            preview=preview, approved_preview_sha256=preview["preview_sha256"],
-        )
+    preview = service.preview_case(case_id, options=options)
+    transition = service.approve_case(
+        case_id, options=options, preview_sha256=preview["preview_sha256"], before_write=lambda: None,
+    )
     return service, profile_path, transition["transition_id"]
 
 
@@ -412,12 +384,11 @@ def test_due_execution_durably_blocks_when_provider_observation_invalidates_asse
 ):
     service, profile_path, transition_id = _build_due_context(tmp_path)
     digest = _approved_preview_sha256(service, transition_id)
-    with sqlite3.connect(tmp_path / "market_data.db") as conn:
-        conn.execute(
-            "UPDATE security_lifecycle_observations "
-            "SET description='Changed provider observation' "
-            "WHERE source='sec_edgar' AND source_ref='due-ref' AND ticker='OLD'"
-        )
+    from src.security_lifecycle_provider_store import ProviderCheckStore
+
+    ProviderCheckStore(profile_path).record(
+        ticker="OLD", at="2026-08-25T12:59:00Z", evidence=(), diagnostics={"updated": 1}
+    )
 
     permission_calls: list[str] = []
     result = service.execute_transition(

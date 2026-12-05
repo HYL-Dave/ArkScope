@@ -210,25 +210,3 @@ def test_effective_date_is_material_only_when_same_evidence_binds_current_ticker
         "admitted",
         "material_tracked_security_fact",
     )
-
-
-def test_candidate_projection_is_closed_and_contains_no_run_or_fact_storage_fields():
-    from src.security_lifecycle_sec_admission import project_sec_candidate
-
-    projected = project_sec_candidate(
-        case_id="slc_case",
-        observation=_observation(),
-        decision=_classify(),
-    )
-
-    assert projected == {
-        "case_id": "slc_case",
-        "ticker": "BLBD",
-        "issuer_name": "Blue Bird Corporation",
-        "filing_form": "8-K",
-        "filing_items": ["2.01"],
-        "filing_date": "2026-07-15",
-        "evidence_url": "https://www.sec.gov/Archives/example",
-        "admission_state": "pending",
-        "admission_reason": "awaiting_regulator_screening",
-    }

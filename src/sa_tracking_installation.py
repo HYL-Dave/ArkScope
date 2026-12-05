@@ -9,24 +9,38 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 
 from src.operator_preview import write_operator_preview
 from src.sa_tracking_memberships import SaTrackingMembershipStore, read_sa_tracking_observations, tracking_identity_context
 from src.security_lifecycle_schema import verify_profile_connection
-from src.service.security_lifecycle_automation_config import (
-    SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS,
-    parse_security_lifecycle_automation_config,
-)
+
+_OLD_PREFIX = "security_lifecycle.automation."
+_OLD_KEYS = tuple(_OLD_PREFIX + key for key in
+                  ("enabled", "interval_minutes", "batch_limit", "apply_profile_transitions"))
 
 
 def _automation_settings(conn: sqlite3.Connection) -> dict:
-    keys = SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS
+    keys = _OLD_KEYS
     placeholders = ",".join("?" for _ in keys)
     return dict(conn.execute(
         f"SELECT key,value FROM profile_settings WHERE key IN ({placeholders}) ORDER BY key",
         keys,
     ))
+
+
+def _legacy_writer_status(settings: dict) -> dict:
+    """A maintenance window must still exclude an older checkout's writer."""
+    enabled = settings.get(_OLD_PREFIX + "enabled", "false")
+    applies = settings.get(_OLD_PREFIX + "apply_profile_transitions", "false")
+    interval = settings.get(_OLD_PREFIX + "interval_minutes", "60")
+    batch = settings.get(_OLD_PREFIX + "batch_limit", "2")
+    valid = (enabled in ("true", "false") and applies in ("true", "false")
+             and batch in ("1", "2") and isinstance(interval, str)
+             and re.fullmatch(r"[1-9][0-9]{0,4}", interval) is not None and 5 <= int(interval) <= 10080)
+    return {"valid": valid, "enabled": enabled == "true" if valid else None,
+            "apply_profile_transitions": applies == "true" if valid else None}
 
 
 def _digest(conn: sqlite3.Connection) -> str:
@@ -51,12 +65,9 @@ def _preflight(conn: sqlite3.Connection) -> dict:
     verify_profile_connection(conn)
     if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise ValueError("provider_upgrade_integrity")
-    automation = parse_security_lifecycle_automation_config(_automation_settings(conn))
     return {"schema_version": "v4", "approval_sha256": _digest(conn),
             "membership_installed": SaTrackingMembershipStore.installed(conn),
-            "automation": {"valid": automation.valid,
-                           "enabled": automation.config.enabled if automation.config else None,
-                           "apply_profile_transitions": automation.config.apply_profile_transitions if automation.config else None}}
+            "automation": _legacy_writer_status(_automation_settings(conn))}
 
 
 def inspect_installation(path: str | Path) -> dict:

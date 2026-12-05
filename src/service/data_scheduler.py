@@ -58,23 +58,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 from src.service.ticker_identity_scheduler import (
-    AutomationTransitionMutationAuthorityUnavailable,
     record_ticker_identity_scheduler_result,
     run_due_ticker_identity_transitions,
     ticker_identity_scheduler_failure,
-)
-from src.service.security_lifecycle_automation_scheduler import (
-    reconcile_interrupted_security_lifecycle_automation,
-    record_security_lifecycle_automation_reconciliation_failure,
-    record_security_lifecycle_automation_result,
-    run_and_record_security_lifecycle_automation,
-    security_lifecycle_automation_failure,
-)
-from src.service.security_lifecycle_automation_config import (
-    SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS,
-    SecurityLifecycleAutomationConfigState,
-    calculate_security_lifecycle_automation_schedule,
-    parse_security_lifecycle_automation_config,
 )
 
 logger = logging.getLogger(__name__)
@@ -369,42 +355,6 @@ def _state_store():
         from src.scheduler_state import SchedulerStateStore
         _SCHED_STATE = SchedulerStateStore(resolve_profile_state_db_path(None))
     return _SCHED_STATE
-
-
-def _security_lifecycle_automation_config_state(
-) -> SecurityLifecycleAutomationConfigState:
-    snapshot = _store().get_settings_snapshot(
-        SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS
-    )
-    return parse_security_lifecycle_automation_config(snapshot)
-
-
-def _security_lifecycle_profile_mutation_allowed() -> bool:
-    try:
-        return (
-            _security_lifecycle_automation_config_state()
-            .effective_apply_profile_transitions
-        )
-    except AutomationTransitionMutationAuthorityUnavailable:
-        raise
-    except Exception as exc:
-        raise AutomationTransitionMutationAuthorityUnavailable() from exc
-
-
-def _security_lifecycle_automation_is_due(
-    state: SecurityLifecycleAutomationConfigState,
-    *,
-    now: datetime,
-) -> bool:
-    if not state.valid or state.config is None or not state.config.enabled:
-        return False
-    row = _state_store().get("security_lifecycle.automation") or {}
-    schedule = calculate_security_lifecycle_automation_schedule(
-        last_attempt=row.get("last_attempt"),
-        interval_minutes=state.config.interval_minutes,
-        now=now,
-    )
-    return schedule.valid and schedule.due
 
 
 _NORMALIZED_NEWS_MAX_ARTICLES = 50_000
@@ -1676,46 +1626,15 @@ def reconcile_interrupted_runtime_state(
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     scheduler_sources: list[str] = []
     provider_run_ids: list[int] = []
-    lifecycle_automation: Dict[str, Any] = {"status": "not_checked"}
     scheduler_error = "sidecar restarted before scheduler source reached a terminal outcome"
     provider_error = "provider worker interrupted before terminal telemetry"
     try:
         scheduler_sources = _state_store().reconcile_interrupted_running(
             error=scheduler_error,
-            excluded_sources=("security_lifecycle.automation",),
+            excluded_sources=("security_lifecycle.automation",),  # Retired receipts are read-only.
         )
     except Exception:  # noqa: BLE001 — startup repair must not block app boot
         logger.debug("scheduler_state interrupted-running reconciliation failed", exc_info=True)
-    try:
-        lifecycle_automation = reconcile_interrupted_security_lifecycle_automation(
-            now=now
-        )
-    except Exception:  # noqa: BLE001 — startup repair must not block app boot
-        lifecycle_automation = {
-            "status": "unavailable",
-            "reason": "automation_scheduler_failed",
-        }
-        try:
-            record_security_lifecycle_automation_reconciliation_failure(now=now)
-        except Exception:  # noqa: BLE001 — preserve app boot after failed repair
-            try:
-                _state_store().reconcile_interrupted_running(
-                    error=(
-                        "sidecar restarted before lifecycle automation reached "
-                        "a terminal outcome"
-                    ),
-                    excluded_sources=("security_lifecycle.automation",),
-                )
-            except Exception:  # noqa: BLE001 — no remaining safe startup repair
-                pass
-            logger.debug(
-                "security lifecycle reconciliation failure telemetry unavailable",
-                exc_info=True,
-            )
-        logger.debug(
-            "security lifecycle interrupted-running reconciliation failed",
-            exc_info=True,
-        )
     try:
         from src.market_data_admin import resolve_market_db_path
         from src.market_data_direct import _reconcile_interrupted_provider_runs
@@ -1744,7 +1663,6 @@ def reconcile_interrupted_runtime_state(
     return {
         "scheduler_sources": scheduler_sources,
         "provider_run_ids": provider_run_ids,
-        "lifecycle_automation": lifecycle_automation,
     }
 
 
@@ -1832,43 +1750,10 @@ def tick_once(now: Optional[datetime] = None, *, fire=None) -> List[str]:
     except Exception as exc:
         logger.warning("SA tracking reconciliation failed code=%s", type(exc).__name__)
     try:
-        automation_state = _security_lifecycle_automation_config_state()
-        if _security_lifecycle_automation_is_due(automation_state, now=now):
-            assert automation_state.config is not None
-            run_and_record_security_lifecycle_automation(
-                limit=automation_state.config.batch_limit,
-                now=now,
-                transition_mutation_allowed=(
-                    _security_lifecycle_profile_mutation_allowed
-                ),
-            )
-    except Exception as exc:  # lifecycle work must not stop later schedulers
-        logger.warning(
-            "security lifecycle automation tick failed code=%s",
-            type(exc).__name__,
-        )
-        automation_result = security_lifecycle_automation_failure(
-            "automation_scheduler_failed"
-        )
-        try:
-            record_security_lifecycle_automation_result(automation_result, now=now)
-        except Exception as record_exc:  # telemetry must not stop later schedulers
-            logger.warning(
-                "security lifecycle automation result recording failed code=%s",
-                type(record_exc).__name__,
-            )
-    try:
-        transition_mutation_allowed = (
-            _security_lifecycle_profile_mutation_allowed
-        )
         transition_result = run_due_ticker_identity_transitions(
             now=now,
-            allow_automation_approved=transition_mutation_allowed(),
-            transition_mutation_allowed=transition_mutation_allowed,
-        )
-    except AutomationTransitionMutationAuthorityUnavailable:
-        transition_result = ticker_identity_scheduler_failure(
-            "transition_mutation_authority_unavailable"
+            allow_automation_approved=False,
+            transition_mutation_allowed=lambda: False,
         )
     except Exception as exc:  # lifecycle work must not stop provider scheduling
         logger.warning(

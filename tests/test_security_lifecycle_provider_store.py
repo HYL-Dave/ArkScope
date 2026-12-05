@@ -113,55 +113,35 @@ def test_provider_errors_cannot_be_described_as_a_confirmed_terminal(tmp_path):
     assert "needs confirmation" in result["observation"]["description"]
 
 
-def test_provider_evidence_loader_uses_recorded_listing_material_not_sec(tmp_path, monkeypatch):
+def test_provider_review_material_uses_recorded_listing_evidence_without_network(tmp_path, monkeypatch):
+    import socket
+
     from src.security_lifecycle_provider_store import ProviderCheckStore
-    from src.security_lifecycle_investigation import compose_security_lifecycle
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-    profile, market = _paths(tmp_path)
-    monkeypatch.setattr(scheduler, "_profile_path", lambda: profile)
+    profile, _ = _paths(tmp_path)
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("review attempted a network read"))
     evidence = tuple(_evidence(row) for row in terminal_records()) + (events(),)
-    ProviderCheckStore(profile).record(ticker="OLD", at=AT, evidence=evidence, diagnostics={})
-    case = compose_security_lifecycle(str(market), str(profile))["cases"][0]
-    phases = []
-    bundle = scheduler._load_evidence(case, at=AT, mode="live", listing_session=None, stage_callback=phases.append)
-    assert len(bundle.evidence) == len(evidence)
-    assert {fact.fact_type for fact in bundle.facts} == {"source_ticker"}
-    assert {fact.normalized_value for fact in bundle.facts} == {"OLD"}
-    assert "sec" not in phases
-    assert bundle.retry_at is None
+    store = ProviderCheckStore(profile)
+    store.record(ticker="OLD", at=AT, evidence=evidence, diagnostics={})
+    with sqlite3.connect(profile) as conn:
+        check = store.latest_for_connection(conn, "OLD")
+        material, facts, codes = store.review_material(conn, check, at=AT)
+    assert {item["evidence_id"] for item in material} == {item.evidence_id for item in evidence}
+    assert {item["source_family"] for item in material} == {"listing_authority"}
+    assert {fact.fact_type for fact in facts} == {"source_ticker"}
+    assert {fact.normalized_value for fact in facts} == {"OLD"}
+    assert not codes
 
 
-def test_real_worker_persists_and_accepts_structured_provider_terminal_evidence(tmp_path, monkeypatch):
-    from tests.test_security_lifecycle_automation_worker import _Harness, _case
-    from src.security_lifecycle_investigation import case_id_for, observation_fingerprint
-    from src.security_lifecycle_provider_store import ProviderCheckStore
-    import src.security_lifecycle_automation_worker as worker_module
-    failures = []
-    original_failure = worker_module._failure_code
-    def capture_failure(exc, **kwargs):
-        failures.append((type(exc).__name__, str(exc), kwargs))
-        return original_failure(exc, **kwargs)
-    monkeypatch.setattr(worker_module, "_failure_code", capture_failure)
+def test_manual_preview_persists_structured_evidence_without_approving_a_transition(tmp_path):
+    from src.lifecycle_investigation.provider_review import provider_decision, prepare_provider_review
+    from src.ticker_identity_transition import TransitionOptions
+    from tests.test_security_lifecycle_terminal_workflow import setup_workflow
 
-    case = _case(terminal=True)
-    case["source"] = "listing_authority"
-    case["source_ref"] = "listing:OLD"
-    case["case_id"] = case_id_for(case["source"], case["source_ref"], case["ticker"])
-    case["observation"]["source"] = "listing_authority"
-    case["observation_fingerprint_sha256"] = observation_fingerprint(case["observation"])
-    harness = _Harness(tmp_path, [case])
-    try:
-        store = ProviderCheckStore(tmp_path / "profile_state.db")
-        store.record(ticker="OLD", at=AT, evidence=tuple(_evidence(row) for row in terminal_records()) + (events(),), diagnostics={})
-        case["observation"] = store.latest()["OLD"]["observation"]
-        case["observation_fingerprint_sha256"] = observation_fingerprint(case["observation"])
-        harness.now = AT
-        harness.bundles[case["case_id"]] = store.bundle(case, at=AT)
-        result = harness.worker().run(limit=1, mode="live")
-        assert result["accepted"] == 1, (result, failures)
-        assert result["failed"] == 0
-        assert len(harness.approval_calls) == 1
-        assert harness.approval_calls[0]["request"]["transition_kind"] == "terminal_delisting"
-        assert harness.conn.execute("SELECT count(*) FROM security_lifecycle_evidence WHERE adapter='eodhd_symbol_directory'").fetchone()[0] == 1
-    finally:
-        harness.conn.close()
+    ctx = setup_workflow(tmp_path, assess=False)
+    decision = provider_decision(ctx["service"], "OLD")
+    packet = prepare_provider_review(ctx["service"], "OLD", check_sha256=decision["check_sha256"],
+        options=TransitionOptions(execute_on=None), before_write=lambda: None)
+    assert packet["ready"] and packet["action"] == "terminal_delisting"
+    with sqlite3.connect(ctx["profile"]) as conn:
+        assert conn.execute("SELECT count(*) FROM security_lifecycle_evidence WHERE adapter='eodhd_symbol_directory'").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM ticker_identity_transitions").fetchone() == (0,)

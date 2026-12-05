@@ -53,10 +53,8 @@ it.each([null, [], {}, { run_id: "li_new", created: "true" }, { run_id: "", crea
 const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../tests/fixtures/lifecycle_current_v1.json"), "utf8"));
 const obsoleteLifecycleCopy = [
   "title", "aria", "queues.aria",
-  "automationControl.stages.preparing", "automationControl.stages.sec",
-  "automationControl.stages.listing", "automationControl.stages.ibkr",
-  "automationControl.stages.evaluate", "automationControl.stages.persist",
-  "automationControl.stages.approve", "automationControl.stages.finalize",
+  "automationControl", "actions.addText", "actions.addUrl",
+  "fields.manualText", "fields.manualUrl", "sections.manualSupplement",
   "actions.reopen", "actions.openEvidence", "filters.ticker",
   "sections.acknowledgement", "sections.facts", "fields.extractionRule",
   "states.revalidation", "states.zeroResults", "states.notAvailable",

@@ -407,11 +407,10 @@ def test_old_accepted_assessment_is_not_new_web_action_consent(tmp_path):
     c = {"profile": old["profile_path"], "service": old["service"], "case_id": old["case_id"], "assessment_id": assessment_id,
          "options": TransitionOptions(execute_on="2026-08-25")}
     before = rows(c)
-    packet = prepare(c)
-    assert not packet["ready"]
-    assert "listing_authority_required" in packet["block_reasons"]
-    with pytest.raises(ValueError, match="review_ineligible"):
-        confirm(c, packet)
+    with pytest.raises(ValueError, match="historical_case_read_only"):
+        prepare(c)
+    with pytest.raises(ValueError, match="historical_case_read_only"):
+        confirm(c, {"packet_sha256": "a" * 64, "action": "terminal_delisting"})
     assert rows(c) == before
 
 
@@ -463,11 +462,11 @@ def test_reviewed_same_security_rename_moves_only_its_tracking_sources(tmp_path,
     assert rows(c) == before
 
 
-def test_automation_assessment_still_requires_this_human_action_confirmation(tmp_path, monkeypatch):
-    from tests.test_security_lifecycle_terminal_workflow import workflow_worker
+def test_structured_assessment_still_requires_this_human_action_confirmation(tmp_path):
+    from tests.test_security_lifecycle_terminal_workflow import prepare_snapshot
 
     c = setup_workflow(tmp_path, assess=False)
-    assert workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")["accepted"] == 1
+    assert prepare_snapshot(c)["ready"]
     with sqlite3.connect(c["profile"]) as conn:
         row = SecurityLifecycleInvestigationStore(conn).list_assessments(c["case_id"])[0]
         assert row["acceptance_authority"] == "automation_policy"
@@ -690,10 +689,10 @@ def test_unavailable_source_context_has_no_confirmable_fallback(tmp_path, monkey
     ("attended_user", False), ("automation_policy", False),
 ))
 def test_legacy_reapproval_cannot_discard_an_action_confirmation(tmp_path, monkeypatch, authority, reviewed):
-    from tests.test_security_lifecycle_terminal_workflow import workflow_worker
+    from tests.test_security_lifecycle_terminal_workflow import prepare_snapshot
 
     c = setup_workflow(tmp_path, assess=False)
-    assert workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")["accepted"] == 1
+    assert prepare_snapshot(c)["ready"]
     with sqlite3.connect(c["profile"]) as conn:
         assessment = SecurityLifecycleInvestigationStore(conn).list_assessments(c["case_id"])[0]
         assert assessment["acceptance_authority"] == "automation_policy"

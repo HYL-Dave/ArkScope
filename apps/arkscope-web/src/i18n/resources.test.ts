@@ -126,7 +126,7 @@ describe("bundled i18n resources", () => {
       home: 23,
       watchlist: 71,
       universe: 38,
-      lifecycle: 622,
+      lifecycle: 614,
       alphaTracking: 34,
         news: 88,
       tickerDetail: 89,
@@ -422,7 +422,7 @@ describe("bundled i18n resources", () => {
       expect.soft(explore, `${locale}.explore`).toBeDefined();
       if (!explore || typeof explore !== "object" || Array.isArray(explore)) continue;
       const flattened = flattenResource(explore as ResourceTree);
-      expect(flattened.size, `${locale}.explore`).toBe(1841);
+      expect(flattened.size, `${locale}.explore`).toBe(1833);
       for (const path of [
         "errors.operations.watchlistDeleteList",
         "watchlist.emptyListWithArchivedHint",
@@ -445,7 +445,7 @@ describe("bundled i18n resources", () => {
         "universe.summaryCounts.other",
         "universe.importSummarySeparator",
         "lifecycle.sections.auditDetails",
-        "lifecycle.sections.manualSupplement",
+        "lifecycle.dispositionReasons.archivedFiling",
         "lifecycle.states.llmDerived",
         "lifecycle.trackingSources.saAlphaPicksFormer",
         "lifecycle.translation.viewMode",
@@ -898,9 +898,9 @@ describe("bundled i18n resources", () => {
     const expectedCounts = {
       common: 80,
       shell: 55,
-      settings: 1570,
+      settings: 1525,
       research: 251,
-      explore: 1841,
+      explore: 1833,
       portfolio: 374,
       system: 24,
     } as const;
@@ -984,7 +984,7 @@ describe("bundled i18n resources", () => {
           total += actual;
         }
       }
-      expect(total, `${locale}.total`).toBe(4195);
+      expect(total, `${locale}.total`).toBe(4142);
       const research = flattenResource(localeResources.research as ResourceTree);
       expect(research.get("workspace.chooseSupportedEffort")).toBeTruthy();
       expect(research.get("workspace.stopping")).toBeTruthy();
@@ -1583,12 +1583,6 @@ describe("bundled i18n resources", () => {
       "newsStorage.requestTimeout",
       "newsStorage.collectionFailed",
       "dataStorage.lifecycle.summary.diagnostics",
-      "dataStorage.lifecycle.automation.schedule",
-      "dataStorage.lifecycle.automation.scheduleLabels.scheduled",
-      "dataStorage.lifecycle.automation.scheduleLabels.due",
-      "dataStorage.lifecycle.automation.scheduleLabels.disabled",
-      "dataStorage.lifecycle.automation.scheduleLabels.invalid",
-      "dataStorage.lifecycle.automation.advancedSettings",
       "models.tasks.lifecycleInvestigation.label",
       "models.tasks.lifecycleInvestigation.description",
       "models.test.connectionAndFormat",
@@ -1755,45 +1749,6 @@ describe("bundled i18n resources", () => {
       "dataStorage.lifecycle.openWorkflow",
       "dataStorage.lifecycle.summary.activeCases",
       "dataStorage.lifecycle.summary.sourceMissing",
-      "dataStorage.lifecycle.automation.title",
-      "dataStorage.lifecycle.automation.mode",
-      "dataStorage.lifecycle.automation.modes.off",
-      "dataStorage.lifecycle.automation.modes.check_only",
-      "dataStorage.lifecycle.automation.modes.automatic",
-      "dataStorage.lifecycle.automation.legacyConflict",
-      "dataStorage.lifecycle.automation.interval",
-      "dataStorage.lifecycle.automation.intervalMinutes",
-      "dataStorage.lifecycle.automation.runDue",
-      "dataStorage.lifecycle.automation.runningCommand",
-      "dataStorage.lifecycle.automation.invalidConfig",
-      "dataStorage.lifecycle.automation.state",
-      "dataStorage.lifecycle.automation.currentStage",
-      "dataStorage.lifecycle.automation.lastResult",
-      "dataStorage.lifecycle.automation.lastAttempt",
-      "dataStorage.lifecycle.automation.nextScheduled",
-      "dataStorage.lifecycle.automation.notScheduled",
-      "dataStorage.lifecycle.automation.noResult",
-      "dataStorage.lifecycle.automation.resultSummary",
-      "dataStorage.lifecycle.automation.incidentCases_one",
-      "dataStorage.lifecycle.automation.incidentCases_other",
-      "dataStorage.lifecycle.automation.incidentScheduler",
-      "dataStorage.lifecycle.automation.stateLabels.running",
-      "dataStorage.lifecycle.automation.stateLabels.failed",
-      "dataStorage.lifecycle.automation.stateLabels.succeeded",
-      "dataStorage.lifecycle.automation.stateLabels.partial",
-      "dataStorage.lifecycle.automation.stateLabels.unavailable",
-      "dataStorage.lifecycle.automation.stateLabels.not_installed",
-      "dataStorage.lifecycle.automation.stateLabels.skipped",
-      "dataStorage.lifecycle.automation.stateLabels.absent",
-      "dataStorage.lifecycle.automation.stateLabels.invalid",
-      "dataStorage.lifecycle.automation.stages.preparing",
-      "dataStorage.lifecycle.automation.stages.sec",
-      "dataStorage.lifecycle.automation.stages.listing",
-      "dataStorage.lifecycle.automation.stages.ibkr",
-      "dataStorage.lifecycle.automation.stages.evaluate",
-      "dataStorage.lifecycle.automation.stages.persist",
-      "dataStorage.lifecycle.automation.stages.approve",
-      "dataStorage.lifecycle.automation.stages.finalize",
     ] as const;
     const currentOwnerSettingsPaths = new Set([
       "workspace.routes.effortRequired",

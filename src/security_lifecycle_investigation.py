@@ -50,6 +50,11 @@ def _identity_value(name: str, value: object) -> str:
     return text
 
 
+def require_reviewable_case(case: Mapping) -> None:
+    if case["source"] == "sec_edgar":
+        raise ValueError("historical_case_read_only")
+
+
 def case_id_for(source: str, source_ref: str, ticker: str) -> str:
     parts = (
         "security-lifecycle-case-v1",
@@ -1206,12 +1211,13 @@ class SecurityLifecycleInvestigationStore:
     def reopen_acknowledgement(self, acknowledgement_id: str, *, at: str) -> None:
         self._assert_write()
         row = self.conn.execute(
-            "SELECT reopened_at FROM security_lifecycle_case_acknowledgements "
+            "SELECT case_id,reopened_at FROM security_lifecycle_case_acknowledgements "
             "WHERE acknowledgement_id=?",
             (acknowledgement_id,),
         ).fetchone()
         if row is None:
             raise KeyError("acknowledgement_not_found")
+        require_reviewable_case(self.get_case_identity(row["case_id"]))
         if row["reopened_at"] is not None:
             raise ValueError("acknowledgement_already_reopened")
         with self.conn:
@@ -1449,6 +1455,7 @@ class SecurityLifecycleInvestigationStore:
     def dismiss_proposal(self, proposal_id: str, *, at: str) -> dict:
         self._assert_write()
         proposal = self.get_proposal(proposal_id)
+        require_reviewable_case(self.get_case_identity(proposal["case_id"]))
         if proposal["status"] != "proposed":
             raise ValueError("proposal_not_proposed")
         with self.conn:

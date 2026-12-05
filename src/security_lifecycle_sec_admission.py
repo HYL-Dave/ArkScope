@@ -205,28 +205,6 @@ def classify_sec_admission(
     )
 
 
-def project_sec_candidate(
-    *,
-    case_id: str,
-    observation: Mapping[str, object],
-    decision: SecAdmissionDecision,
-) -> dict[str, object]:
-    """Return the closed operator-facing audit projection for one candidate."""
-    return {
-        "case_id": _text(case_id),
-        "ticker": _text(observation.get("ticker")).upper(),
-        "issuer_name": _text(observation.get("issuer_name")),
-        "filing_form": _text(observation.get("filing_form")).upper(),
-        "filing_items": sorted(
-            {_text(item) for item in observation.get("filing_items", ()) if _text(item)}
-        ),
-        "filing_date": _text(observation.get("filing_date")),
-        "evidence_url": _text(observation.get("evidence_url")),
-        "admission_state": decision.state,
-        "admission_reason": decision.reason,
-    }
-
-
 __all__ = [
     "SEC_ADMISSION_REASONS",
     "SEC_ADMISSION_STATES",
@@ -234,5 +212,4 @@ __all__ = [
     "SecAdmissionReason",
     "SecAdmissionState",
     "classify_sec_admission",
-    "project_sec_candidate",
 ]

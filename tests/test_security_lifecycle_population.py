@@ -128,7 +128,7 @@ def test_population_manifest_accounts_for_all_three_input_populations(tmp_path, 
         "market_observations": 2, "profile_cases": 2, "provider_checks": 4,
         "provider_latest": 3, "provider_projected_observations": 2,
         "composed_cases": 5, "legacy_visible_cases": 4, "legacy_screened_cases": 0,
-        "current_reviews": 4, "history_reviews": 1, "coverage_only_tickers": 1,
+        "current_reviews": 1, "history_reviews": 4, "coverage_only_tickers": 1,
     }
     assert result["sec_reconciliation"] == {
         "matched": [matched],
@@ -188,7 +188,7 @@ def test_equal_population_counts_do_not_prove_equal_case_keys(tmp_path):
     assert result["sec_reconciliation"] == {
         "matched": [matched], "observation_only": [case_id_for("sec_edgar", "new", "NEW")], "case_only": [missing],
     }
-    assert review_for(result, missing)["bucket"] == "current"
+    assert review_for(result, missing)["bucket"] == "history"
 
 
 def test_equal_sec_sets_need_no_orphan_remediation(tmp_path):
@@ -225,7 +225,7 @@ def test_first_provider_assessment_persists_same_review_not_a_second_security(tm
     assert after["automatic_actions"] == []
 
 
-def test_old_accepted_assessment_never_screens_out_a_source_missing_question(tmp_path):
+def test_source_missing_filing_keeps_its_previous_assessment_in_history(tmp_path):
     market, profile = stores(tmp_path)
     observation = sec(market, "OLD", "old")
     case_id = persist(profile, observation)
@@ -244,7 +244,7 @@ def test_old_accepted_assessment_never_screens_out_a_source_missing_question(tmp
         conn.execute("DELETE FROM security_lifecycle_observations")
     result = manifest(market, profile)
     review = review_for(result, case_id)
-    assert (review["bucket"], review["finding"], review["reason"]) == ("current", "unresolved", "source_missing")
+    assert (review["bucket"], review["finding"], review["reason"]) == ("history", "unresolved", "source_missing")
     assert result["retention"]["assessment_ids"] == [assessment]
     assert result["automatic_actions"] == []
 
@@ -339,7 +339,7 @@ def bind_listing(profile, observation, evidence, *, fingerprint=None, extra_fact
     return case_id
 
 
-def test_proven_current_security_consolidates_without_counting_a_new_security(tmp_path):
+def test_market_coverage_is_independent_of_archived_filings_with_the_same_identity(tmp_path):
     market, profile = stores(tmp_path)
     one = sec(market, "SAME", "one")
     two = sec(market, "SAME", "two")
@@ -349,11 +349,10 @@ def test_proven_current_security_consolidates_without_counting_a_new_security(tm
     ProviderCheckStore(profile).record(ticker="SAME", at=NOW, evidence=(evidence,), diagnostics={})
     result = manifest(market, profile)
     assert result["counts"]["composed_cases"] == 2
-    assert len(result["reviews"]) == 1
-    review = result["reviews"][0]
-    assert set(review["case_ids"]) == {first, second, case_id_for("listing_authority", "listing:SAME", "SAME")}
-    assert (review["bucket"], review["finding"]) == ("history", "active")
-    assert len({row["review_id"] for row in result["input_mappings"]}) == 1
+    assert {tuple(row["case_ids"]) for row in result["reviews"]} == {(first,), (second,)}
+    assert all((r["bucket"], r["finding"]) == ("history", "unresolved") for r in result["reviews"])
+    assert result["coverage_only"] == ["SAME"]
+    assert {row["destination"] for row in result["input_mappings"]} == {"history", "coverage"}
     assert result["automatic_actions"] == []
 
 
@@ -375,7 +374,7 @@ def test_consolidation_rejects_issuer_only_or_unproven_listing_identity(tmp_path
     result = manifest(market, profile)
     review = review_for(result, case_id)
     assert review["case_ids"] == [case_id]
-    assert (review["bucket"], review["finding"]) == ("current", "unresolved")
+    assert (review["bucket"], review["finding"]) == ("history", "unresolved")
     assert result["coverage_only"] == ["SAME"]
 
 
@@ -462,7 +461,7 @@ def test_actual_removal_receipt_does_not_erase_unresolved_continuation(tmp_path,
     assert value["automatic_actions"] == [] and value["retention"]["deletion_candidates"] == []
 
 
-def test_bound_active_listing_does_not_erase_future_regulator_event(tmp_path):
+def test_old_filing_does_not_reopen_a_market_confirmed_active_listing(tmp_path):
     market, profile = stores(tmp_path)
     observation = sec(market, "SAME", "pending")
     with sqlite3.connect(market) as conn:
@@ -473,8 +472,9 @@ def test_bound_active_listing_does_not_erase_future_regulator_event(tmp_path):
     result = manifest(market, profile)
     assert len(result["reviews"]) == 1
     review = review_for(result, case_id)
-    assert review["listing_state"] == "active"
-    assert (review["bucket"], review["finding"], review["reason"]) == ("current", "unresolved", "regulator_event_pending")
+    assert review["case_ids"] == [case_id]
+    assert (review["bucket"], review["finding"]) == ("history", "unresolved")
+    assert result["coverage_only"] == ["SAME"] and not result["counts"]["current_reviews"]
     assert result["automatic_actions"] == []
 
 
@@ -485,8 +485,7 @@ def test_bound_active_listing_keeps_unresolved_identity_facts(tmp_path, extra):
     case_id = bind_listing(profile, observation, (active("SAME"),), extra_facts=(extra,))
     ProviderCheckStore(profile).record(ticker="SAME", at=NOW, evidence=(active("SAME"),), diagnostics={})
     review = review_for(manifest(market, profile), case_id)
-    assert (review["bucket"], review["finding"]) == ("current", "unresolved")
-    assert review["reason"] in {"regulator_identity_question", "regulator_event_pending"}
+    assert (review["bucket"], review["finding"], review["reason"]) == ("history", "unresolved", "archived_filing")
 
 
 @pytest.mark.parametrize("change", ("missing_regulator_fact", "different_cik", "failed_latest_run"))
@@ -623,7 +622,7 @@ def test_legacy_screened_cases_are_counted_and_reclassified_not_dropped(tmp_path
     assert value["counts"]["composed_cases"] == 1
     assert value["counts"]["legacy_visible_cases"] == 0
     assert value["counts"]["legacy_screened_cases"] == 1
-    assert review_for(value, case_id)["bucket"] == "current"
+    assert review_for(value, case_id)["bucket"] == "history"
     assert len(value["input_mappings"]) == 2
 
 

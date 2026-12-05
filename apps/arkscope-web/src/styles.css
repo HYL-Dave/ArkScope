@@ -1053,136 +1053,22 @@ table.wl tbody tr.archived td {
 .lifecycle-settings-actions .ui-button-icon {
   flex-shrink: 0;
 }
-.lifecycle-settings-actions .lifecycle-automation-run {
-  width: auto;
-}
-.lifecycle-automation-settings {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.lifecycle-automation-settings h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.lifecycle-automation-status {
+.lifecycle-settings-counts {
   grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0;
 }
-.lifecycle-automation-status dt,
-.lifecycle-automation-status dd {
+.lifecycle-settings-counts dt,
+.lifecycle-settings-counts dd {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.lifecycle-automation-status [data-automation-state="incident"],
-.lifecycle-automation-status [data-automation-state="failed"],
-.lifecycle-automation-status [data-automation-state="invalid"],
-.lifecycle-automation-status [data-automation-schedule="invalid"] {
-  color: var(--bad);
-}
-.lifecycle-automation-status [data-automation-state="running"] {
-  color: var(--accent);
-}
-.lifecycle-automation-status [data-automation-schedule="scheduled"],
-.lifecycle-automation-status [data-automation-schedule="due"] {
-  color: var(--ok);
-}
-.lifecycle-automation-status [data-automation-schedule="disabled"] {
-  color: var(--muted);
-}
-.lifecycle-automation-notices {
-  display: grid;
-  gap: 4px;
-}
-.lifecycle-automation-controls {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.lifecycle-automation-mode {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.lifecycle-automation-mode legend {
-  margin-bottom: 5px;
-  padding: 0;
-}
-.lifecycle-automation-modes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
-  min-width: 0;
-  max-width: 560px;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel2);
-}
-.lifecycle-automation-modes label {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
-.lifecycle-automation-modes input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-.lifecycle-automation-modes span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  text-align: center;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.lifecycle-automation-modes input:checked + span {
-  border-color: rgba(88, 166, 255, 0.6);
-  background: rgba(88, 166, 255, 0.12);
-  color: var(--fg);
-}
-.lifecycle-automation-modes input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.lifecycle-automation-modes input:disabled + span {
-  opacity: 0.55;
-  cursor: default;
-}
-.lifecycle-automation-controls .lifecycle-automation-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--control-height-compact);
-  margin: 0;
-  width: fit-content;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.lifecycle-automation-toggle input {
-  flex-shrink: 0;
-  margin: 0;
-}
-.lifecycle-automation-advanced,
 .lifecycle-settings-diagnostics {
   min-width: 0;
   border-top: 1px solid var(--border);
   padding-top: 8px;
   font-size: 12px;
 }
-.lifecycle-automation-advanced > summary,
 .lifecycle-settings-diagnostics > summary {
   width: fit-content;
   max-width: 100%;
@@ -1191,52 +1077,18 @@ table.wl tbody tr.archived td {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.lifecycle-automation-advanced > summary:focus-visible,
 .lifecycle-settings-diagnostics > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.lifecycle-automation-advanced:not([open]) > .lifecycle-automation-fields,
 .lifecycle-settings-diagnostics:not([open]) > :not(summary) {
   display: none;
-}
-.lifecycle-automation-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: 10px 14px;
-  max-width: 560px;
-  margin-top: 8px;
-}
-.lifecycle-automation-fields > .lifecycle-automation-toggle {
-  grid-column: 1 / -1;
-}
-.lifecycle-automation-field {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.lifecycle-automation-field select {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--control-height-compact);
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel2);
-  color: var(--fg);
-  font: inherit;
 }
 .lifecycle-settings-diagnostics {
   margin-top: 8px;
 }
 .lifecycle-settings-diagnostics > .ds-kv {
   margin-top: 8px;
-}
-.lifecycle-automation-invalid {
-  margin: 0;
 }
 .field {
   display: flex;
@@ -2164,22 +2016,6 @@ table.wl tbody tr.archived td {
 .lifecycle-head {
   align-items: center;
 }
-.lifecycle-automation-band {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  margin: 0 0 12px;
-  padding: 7px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-}
-.lifecycle-automation-band[data-automation-state="incident"] {
-  color: var(--bad);
-}
-.lifecycle-automation-band[data-automation-state="running"] {
-  color: var(--accent);
-}
 .lifecycle-view-switch {
   display: flex;
   flex-wrap: wrap;
@@ -2530,28 +2366,6 @@ table.lifecycle-current-table time { font-size: 11.5px; font-variant-numeric: ta
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-.lifecycle-automation-progress {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lifecycle-automation-progress li {
-  min-width: 0;
-  padding: 5px 6px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-.lifecycle-automation-progress li[aria-current="step"] {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .lifecycle-provider-evidence {
   white-space: pre-wrap;
@@ -2919,12 +2733,9 @@ table.lifecycle-current-table time { font-size: 11.5px; font-variant-numeric: ta
 }
 
 @media (max-width: 600px) {
-  .lifecycle-automation-status {
+  .lifecycle-settings-counts {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 6px 12px;
-  }
-  .lifecycle-automation-fields {
-    grid-template-columns: minmax(0, 1fr);
   }
   .lifecycle-head > .spacer {
     display: none;

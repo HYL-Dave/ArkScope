@@ -145,7 +145,7 @@ and distribution work are not inferred complete from an old checklist.
 | [specs/2026-07-20-app-wide-i18n-decision.md](../superpowers/specs/2026-07-20-app-wide-i18n-decision.md) | Direct authority for terminology and workbench product spec. Keep locale behavior/resource ownership; old I18N-4/5/6 checkpoint links may become non-link historical summaries. |
 | [specs/2026-08-19-security-lifecycle-investigation-design.md](../superpowers/specs/2026-08-19-security-lifecycle-investigation-design.md) | Foundational stored evidence/human decision authority still referenced by retained ticker-identity continuation. Do not equate SEC financial-corpus cleanup with lifecycle retirement. |
 | [specs/2026-08-23-ticker-identity-continuation-design.md](../superpowers/specs/2026-08-23-ticker-identity-continuation-design.md) | Identity/transition consistency and historical-preservation contract still relevant to current ticker-transition/runtime paths; keep referenced foundational lifecycle design. |
-| [specs/2026-08-24-trusted-lifecycle-automation-design.md](../superpowers/specs/2026-08-24-trusted-lifecycle-automation-design.md) | tests/test_security_lifecycle_news_evidence.py:9 reads this exact file and checks supersession wording. Preserve bytes/required listing link; no need to retain the old stage ledgers. |
+| [specs/2026-08-24-trusted-lifecycle-automation-design.md](../superpowers/specs/2026-08-24-trusted-lifecycle-automation-design.md) | tests/test_security_lifecycle_news_evidence.py:9 reads this exact file and checks supersession wording. Preserve supersession wording and the required listing link; no need to retain the old stage ledgers. |
 | [specs/2026-08-26-lifecycle-resolution-and-translation-continuation-design.md](../superpowers/specs/2026-08-26-lifecycle-resolution-and-translation-continuation-design.md) | Required normative local dependency of the retained August 28 listing design; shared translation and evidence/disposition boundaries remain even after older acquisition changes. |
 | [specs/2026-08-27-explicit-effort-routing-design.md](../superpowers/specs/2026-08-27-explicit-effort-routing-design.md) | Current exact model/effort/no-silent-fallback decision and references from remaining model/routing work; later route repair implements rather than erases the contract. |
 | [specs/2026-08-28-lifecycle-listing-authority-design.md](../superpowers/specs/2026-08-28-lifecycle-listing-authority-design.md) | Named by the August 24 documentation regression and current provider-census spec. The test checks its name in August 24 rather than opening it directly, but preserving this semantic link is required. |
@@ -167,9 +167,12 @@ These records are retained conservatively. Their stale headings or unchecked
 tasks do not by themselves establish either missing implementation or completion.
 Reconcile remaining obligations in the owning batch before removing them.
 
-Ownership of all 15 retained records:
+Ownership of the nine remaining records:
 
-- **SEC / legacy lifecycle retirement: 11.** All lifecycle/SEC records below
+- **SEC / legacy lifecycle retirement: 5.** Six documents specific to the retired
+  scanner, control plane and filing admission have been removed. Market checks
+  still require operator approval; historical evidence remains readable.
+  The lifecycle/SEC records below
   belong to the replacement/retirement batch.
   Reconcile remaining obligations there before removal; preserve effective
   exclusions, shared callers and test-read authority until their replacements pass.
@@ -182,19 +185,13 @@ Ownership of all 15 retained records:
 
 | Document | Unresolved Point |
 | --- | --- |
-| [plans/2026-08-30-lifecycle-automation-control-plane-implementation.md](../superpowers/plans/2026-08-30-lifecycle-automation-control-plane-implementation.md) | 90 checked but six unchecked steps and later corrective review/delegation exist. No finding-by-finding current closure established here; do not infer retirement from age or zero inbound links. |
-| [plans/2026-08-30-lifecycle-automation-repair.md](../superpowers/plans/2026-08-30-lifecycle-automation-repair.md) | Unreferenced review-driven defect register, not a completion record. Later code exists but this audit has not reconciled every requested recovery/finalization fix. |
-| [plans/2026-08-31-lifecycle-control-plane-review.md](../superpowers/plans/2026-08-31-lifecycle-control-plane-review.md) | Review contains confirmed defects and corrected conclusions; retain text pending reconciliation with September 1 delegation, not all presentation artifacts. |
-| [plans/2026-09-01-lifecycle-control-plane-repair-delegation.md](../superpowers/plans/2026-09-01-lifecycle-control-plane-repair-delegation.md) | User-ruling-bearing T0-T10 repair contract lacks a consolidated completion ledger. Keep until obligations are mapped to current code or explicitly superseded. |
 | [plans/2026-09-01-lifecycle-proposal-contract-repair.md](../superpowers/plans/2026-09-01-lifecycle-proposal-contract-repair.md) | All 13 steps unchecked and no inbound references. Likely overtaken by subsequent detail/current-review work, but missing proof of exact proposal DTO/crash acceptance prevents deletion in the first pass. |
-| [plans/2026-09-01-lifecycle-sec-admission-clarity.md](../superpowers/plans/2026-09-01-lifecycle-sec-admission-clarity.md) | 16 steps checked, five open; later SEC/current-journal work may supersede candidate admission. Preserve until the remaining gates are explicitly mapped, without claiming SEC runtime retired. |
 | [plans/2026-09-02-fable-5-1-cutover.md](../superpowers/plans/2026-09-02-fable-5-1-cutover.md) | API-key canary complete but OAuth release-policy canary remains gated in the paired spec; later SDK admission explicitly did not grant Fable OAuth. Requires current registry/policy reconciliation. |
 | [plans/2026-09-04-lifecycle-provider-authority-shadow-census.md](../superpowers/plans/2026-09-04-lifecycle-provider-authority-shadow-census.md) | Only four checks marked complete despite later successful census/revalidation in spec and journal. Runner still hashes the spec; plan's remaining rollout/decision obligations need explicit reconciliation. |
 | [plans/2026-09-07-lifecycle-web-usage-calibration.md](../superpowers/plans/2026-09-07-lifecycle-web-usage-calibration.md) | Nine checked/two open plus separate Research follow-up and conditional live envelope; subsequent lifecycle live success does not automatically close separate Research cost/usage obligations. |
 | [plans/2026-09-12-sec-research-release-integration.md](../superpowers/plans/2026-09-12-sec-research-release-integration.md) | Status closes Tasks 1-7 but 17 unchecked items and Task 8 acceptance history remain. Keep release/hand-test obligations until explicit reconciliation. |
 | [plans/2026-09-24-sa-recent-comment-priority.md](../superpowers/plans/2026-09-24-sa-recent-comment-priority.md) | Implementation and bounded Firefox checks complete, but text retains final-integration/completeness limitations. September 27 merge supersedes old merge status, not proof of website-wide coverage. |
 | [plans/2026-09-27-sa-fd-common-financial-read.md](../superpowers/plans/2026-09-27-sa-fd-common-financial-read.md) | All steps unchecked while current common-financial source/API/tests exist. Keep as stale-status/current-contract reconciliation item; neither classify it unimplemented nor delete before matching final acceptance. |
-| [specs/2026-08-30-lifecycle-automation-control-plane-design.md](../superpowers/specs/2026-08-30-lifecycle-automation-control-plane-design.md) | Authority for retained unresolved control-plane implementation/review chain; preserve until its remaining recovery/finalization obligations are reconciled. |
 | [specs/2026-09-01-lifecycle-sec-admission-and-detail-clarity-design.md](../superpowers/specs/2026-09-01-lifecycle-sec-admission-and-detail-clarity-design.md) | Paired proposal/SEC admission plans have unresolved checklists; runtime detail/audit and admission contracts must be reconciled before discarding design. |
 | [specs/2026-09-02-fable-5-1-cutover.md](../superpowers/specs/2026-09-02-fable-5-1-cutover.md) | Contains pending separately authorized OAuth canary/release-policy block despite API-key success; reconcile against current registry and runtime authority before pruning. |
 
@@ -283,7 +280,7 @@ removed during history slimming requires the private verified backup described i
 | `plans/2026-08-27-lifecycle-honesty-repair.md` | Priority-map:1487 explicitly supersedes August 27 reviewed-RED defects with post-review GREEN; stale unchecked repair template is not current backlog. |
 | `plans/2026-08-28-lifecycle-listing-authority.md` | 68 implementation checks complete and August 29-30 admission closed; preserve the test-linked listing spec and its normative design dependencies. |
 | `plans/2026-08-30-massive-config-authority.md` | Offline closeout and August 30 live host/brand acceptance are recorded; keep the configuration spec because the required listing spec uses it. |
-| `plans/2026-08-31-lifecycle-control-plane-review.html` | HTML presentation copy of the retained Markdown review; no current code/test consumer. Preserve review findings in Markdown, not its standalone rendered page. |
+| `plans/2026-08-31-lifecycle-control-plane-review.html` | Presentation copy of the former scanner review; the scanner has since retired. |
 | `plans/2026-09-01-lifecycle-primary-detail-and-lazy-audit.md` | 27 checked implementation steps; current closed detail/audit API and later independent investigation supersede the execution checklist. Keep applicable detail design. |
 | `plans/2026-09-03-code-execution-convergence.md` | Agent Python execution is now withheld and old generator retired; tool catalog and retained packaged-sandbox spec carry the continuing safety constraint. |
 | `plans/2026-09-03-codex-spark-content-translation.md` | Explicit September 19 retirement notice says do not reimplement; keep generic translation, usage display and current model/runtime authorities. |

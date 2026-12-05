@@ -7,18 +7,17 @@ import sqlite3
 
 import pytest
 
-from src import security_lifecycle_automation_worker as worker_module
+from src.lifecycle_investigation import provider_review
 from src import security_lifecycle_decision_policy as policy
 from src.profile_state import ProfileStateStore
 from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore, observation_fingerprint
 from src.security_lifecycle_listing_evidence import _evidence
-from src.service import security_lifecycle_automation_scheduler as automation_scheduler
 from src.service import ticker_identity_scheduler as scheduler
 from src.ticker_identity_transition import TransitionOptions, TickerIdentityTransitionStore
 from src.tools.security_lifecycle_tools import SecurityLifecycleReadService
 from tests import test_security_lifecycle_terminal_workflow as workflow_fixtures
 from tests.test_security_lifecycle_provider_authority import NOW, events, terminal_records
-from tests.test_security_lifecycle_terminal_workflow import setup_workflow, workflow_worker
+from tests.test_security_lifecycle_terminal_workflow import prepare_snapshot, seed_legacy_approval, setup_workflow
 from tests.test_security_lifecycle_tracking_policy import transition_rows
 
 
@@ -34,11 +33,10 @@ def deny_network(monkeypatch):
 
 def _v6_approval(c, monkeypatch):
     with monkeypatch.context() as previous:
-        previous.setattr(worker_module, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
+        previous.setattr(provider_review, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
         previous.setattr(policy, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
         previous.setattr(policy, "RULE_VERSIONS", {**policy.RULE_VERSIONS, "lifecycle.provider_listing_status": "2"})
-        assert workflow_worker(c, previous).run(limit=1, mode="live")["accepted"] == 1
-        transition = transition_rows(c)[0]
+        transition = seed_legacy_approval(c)
         assert transition["status"] == "approved"
         return transition
 
@@ -84,12 +82,12 @@ def test_applied_rollover_replaces_obsolete_pending_projection_without_losing_re
         assert blocked["needs_review"] == 1
         assert c["sources"]() == initial_sources
 
-    worker = workflow_worker(c, monkeypatch)
-    assert worker.run(limit=1, mode="live")["accepted"] == 1
+    seed_legacy_approval(c)
     applied = _run_due(c, monkeypatch)
     assert applied["applied"] == 1
     assert applied["needs_review"] == (0 if scheduler_first else 1)
-    assert worker.run(limit=1, mode="live")["skipped_current"] == 1
+    with pytest.raises(ValueError, match="target_not_tracked"):
+        prepare_snapshot(c)
     transitions = transition_rows(c)
     assert len(transitions) == 2
     stale = next(row for row in transitions if row["transition_id"] == old["transition_id"])
@@ -141,7 +139,7 @@ def test_current_policy_pending_action_still_precedes_an_older_applied_receipt(t
     profile = ProfileStateStore(c["profile"])
     profile.restore_ticker("OLD")
     profile.set_universe_hidden("OLD", False)
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
+    seed_legacy_approval(c)
     pending = next(row for row in transition_rows(c) if row["transition_id"] != old["transition_id"])
     result, row = _current(c)
     assert row["next_action"]["transition_id"] == pending["transition_id"]
@@ -160,17 +158,13 @@ def test_only_obsolete_policy_approvals_for_the_same_event_are_superseded(tmp_pa
     if old_policy == "v6":
         pending = _v6_approval(c, monkeypatch)
     else:
-        assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
-        pending = transition_rows(c)[0]
+        pending = seed_legacy_approval(c)
     _, original_review = _current(c)
     c["now"][0] = "2026-09-05T01:01:00Z"
     material = tuple(_evidence(replace(row, delisted_utc=ended) if row.delisted_utc else row)
                      for row in records) + (events(()),)
     c["checks"].record(ticker="OLD", at=c["now"][0], evidence=material, diagnostics={})
-    worker = workflow_worker(c, monkeypatch)
-    monkeypatch.setattr(worker, "_clock", lambda: c["now"][0])
-    monkeypatch.setattr(automation_scheduler, "_clock", lambda: c["now"][0])
-    assert worker.run(limit=1, mode="live")["accepted"] == 1
+    seed_legacy_approval(c)
     replacement = next(row for row in transition_rows(c) if row["transition_id"] != pending["transition_id"])
     assert c["service"].execute_transition(
         replacement["transition_id"], preview_sha256=replacement["approved_preview_sha256"],

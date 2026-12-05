@@ -180,31 +180,22 @@ class ProviderCheckStore:
             tracked = {row[0] for row in conn.execute("SELECT DISTINCT ticker FROM security_lifecycle_provider_checks WHERE state<>'active'")}
         return [row["observation"] for ticker, row in latest.items() if ticker in tracked]
 
-    def bundle(self, case, *, at):
-        from src.security_lifecycle_fact_kernel import AutomationBlocker
-        from src.security_lifecycle_automation_worker import LifecycleAutomationEvidenceBundle
-        from src.security_lifecycle_investigation import observation_fingerprint
+    @classmethod
+    def review_material(cls, conn, check, *, at):
         from src.security_lifecycle_listing_evidence import ListingFact
-        with self._connection() as conn:
-            row = self.latest_for_connection(conn, case["ticker"])
-            if row is None or observation_fingerprint(row["observation"]) != observation_fingerprint(dict(case["observation"])):
-                raise ValueError("provider_snapshot_changed")
-            material, codes = self.current_material(conn, row, at=at)
-        now = _instant(at)
-        result = classify_provider_listing(ticker=case["ticker"], evidence=material, today=now.date(), provider_codes=codes)
-        incomplete = result.state == "unresolved"
+
+        ticker = check["ticker"]
+        material, codes = cls.current_material(conn, check, at=at)
+        result = classify_provider_listing(ticker=ticker, evidence=material, today=_instant(at).date(), provider_codes=codes)
+        if result.state not in {"continuation", "terminal"}:
+            raise ValueError("provider_review_ineligible")
         facts = []
         for item in material:
             locator = item["source_locator"]
-            if (item["kind"] == "listing_directory_snapshot" and locator.get("candidate_ticker") == case["ticker"]
+            if (item["kind"] == "listing_directory_snapshot" and locator.get("candidate_ticker") == ticker
                     and locator.get("listing_status") in {"active", "inactive"}):
-                if json.loads(item["excerpt"]).get("ticker") != case["ticker"]:
+                if json.loads(item["excerpt"]).get("ticker") != ticker:
                     raise ValueError("provider_snapshot_fact_binding")
-                facts.append(ListingFact(item["evidence_id"], "source_ticker", case["ticker"], 0,
+                facts.append(ListingFact(item["evidence_id"], "source_ticker", ticker, 0,
                                          len(item["excerpt"].encode()), item["content_sha256"], "provider_listing.exact_ticker", "1"))
-        return LifecycleAutomationEvidenceBundle(
-            evidence=material, facts=tuple(facts), provider_codes=codes,
-            blockers=(AutomationBlocker("listing_status_unresolved", True, {"reasons": list(result.reasons), "provider_codes": list(codes), "manual_review_required": False}),) if incomplete else (),
-            diagnostics=row["diagnostics"], retry_at=(now + timedelta(days=1)).isoformat() if incomplete else None,
-            refreshed_source_families=("listing_authority",),
-        )
+        return material, tuple(facts), codes

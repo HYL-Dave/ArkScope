@@ -697,14 +697,9 @@ _REVIEWED = {
     "src.investor_profile_calibration_schema.migrate_calibration_schema": {
         "2a0f541e4e8a333cb5a8480c1b4216a4afcf5abfc1cdf780c7c3238aa81a2a9a",
     },
-    # Revalidated closure/delete ordering over PROFILE_TABLE_SQL minus two
-    # exclusions. _DISPOSAL_PROOF pins the actual domain and validation path.
-    "src.lifecycle_investigation.disposal.apply_disposal_stage": {
-        "40ac3a76fb2c849bfe7e0e2123f7657b439cf021593847816ca758dedc98b6b9",
-    },
     # Finite TABLES/INDEXES/TRIGGERS; trigger bodies only SELECT RAISE.
     "src.lifecycle_investigation.schema._install_on_connection": {
-        "daa1a2b496f0d4d2fe2dc3e8d7da332c6a33472ea1a9a1b76a860c5f8c14a47e",
+        "466bd07e6805f8b6c3d6394e607a160d34b2e1202cde62969fe935ba408bd57e",
     },
     # Three local list_* callers build SELECTs. Exact callers and their
     # modules are inputs; an additional SQL caller is not accepted.
@@ -807,16 +802,6 @@ _REVIEWED = {
     },
 }
 
-_DISPOSAL_PROOF = (
-    "src.lifecycle_investigation.disposal.OWNED",
-    "src.lifecycle_investigation.disposal.closure",
-    "src.lifecycle_investigation.disposal.profile_scope",
-    "src.lifecycle_investigation.disposal._delete_order",
-    "src.lifecycle_investigation.sqlite_helpers._quote_identifier",
-    "src.security_lifecycle_schema",
-)
-
-
 def _review_digest(source, scope, proof):
     proof.add((scope.name, ast.dump(scope.node, include_attributes=False)))
     # A new caller invalidates an opaque helper's review even if resolution
@@ -845,17 +830,6 @@ def _review_digest(source, scope, proof):
         proof.add(("ddl_input", source.module_hashes.get("src.sec_research.schema")))
     if scope.name == "src.tools.sa_digest_tools._query_comments_local":
         proof.add(("cte_fragments", source.module_hashes.get("src.sa.comment_time_read")))
-    if scope.name == "src.lifecycle_investigation.disposal.apply_disposal_stage":
-        # Domain proof: recomputed profile_scope == expected inside BEGIN
-        # IMMEDIATE; closure starts at cases and only traverses OWNED children.
-        # Pin the schema map as an input, not as an exemption for its SQL sinks.
-        for symbol in _DISPOSAL_PROOF:
-            if symbol in source.scopes:
-                nodes = [source.scopes[symbol].node]
-            else:
-                module, _, name = symbol.rpartition(".")
-                nodes = source.scopes[module].bindings.get(name, [])
-            proof.add((symbol, tuple(ast.dump(n, include_attributes=False) for n in nodes)))
     return sha256(repr(sorted(proof, key=repr)).encode()).hexdigest()
 
 
@@ -1422,7 +1396,6 @@ def source_inventory():
 @pytest.mark.parametrize(("mutation", "symbol"), [
     ("app_records_caller", "AppRecordsLocalStore._exec_insert"),
     ("market_caller", "_canonicalize_table_tickers"),
-    ("lifecycle_domain", "disposal.apply_disposal_stage"),
     ("sec_research_domain", "Store.publish"),
     ("explain_removed", "maintenance._dependencies"),
     ("query_wrapper", "fundamentals.coverage._rows"),
@@ -1446,9 +1419,6 @@ def test_actual_source_domain_and_caller_expansions_are_rejected(tmp_path, sourc
         (root / "new_caller.py").write_text(
             'from src.market_data_admin import _canonicalize_table_tickers\n'
             'def write(conn):\n    _canonicalize_table_tickers(conn, "sa_pick_article_links")\n')
-    elif mutation == "lifecycle_domain":
-        path = root / "security_lifecycle_schema.py"
-        path.write_text(path.read_text() + '\nPROFILE_TABLE_SQL["sa_pick_article_links"] = "CREATE TABLE sa_pick_article_links(link_id)"\n')
     elif mutation == "sec_research_domain":
         path = root / "sec_research/store.py"
         before = path.read_text()

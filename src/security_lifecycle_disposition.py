@@ -37,6 +37,7 @@ ACTIVE_SOURCE_FAMILIES = (
 LIFECYCLE_DISPOSITION_REASONS = frozenset(
     {
         "awaiting_initial_automation",
+        "archived_filing",
         "automation_running",
         "waiting_effective_date",
         "waiting_market_confirmation",
@@ -767,7 +768,11 @@ def project_lifecycle_disposition(
                 "awaiting_initial_automation",
             )
 
-    if bucket == "monitoring":
+    if case.get("source") == "sec_edgar":
+        if bucket != "history":
+            disposition, reason = "not_confirmed_yet", "archived_filing"
+        bucket, next_check_at = "history", None
+    elif bucket == "monitoring":
         next_check_at = next_lifecycle_recheck_at(
             run,
             monitoring_assessment,

@@ -13,12 +13,14 @@ from data_sources.listing_authority_transport import ListingAuthorityTransport
 from src.security_lifecycle_investigation import observation_fingerprint
 from src.security_lifecycle_listing_evidence import _evidence
 from src.security_lifecycle_provider_authority import classify_provider_listing, provider_transition_guard
+from src.lifecycle_investigation.provider_review import provider_decision
 from src.security_lifecycle_provider_scan import ProviderScanSession, refresh_provider_checks
+from src.ticker_identity_transition import TransitionOptions
 from tests.test_lifecycle_provider_census_transport import FakeSession, FakeResponse, json_response, event_fixture
 from tests.test_security_lifecycle_automatic_rename import rename_workflow
 from tests.test_security_lifecycle_listing_evidence import _fixture
 from tests.test_security_lifecycle_provider_authority import FIGI, NOW, record
-from tests.test_security_lifecycle_terminal_workflow import workflow_worker
+from tests.test_security_lifecycle_terminal_workflow import confirm_snapshot, prepare_snapshot
 from tests.test_security_lifecycle_tracking_policy import assessment_rows, transition_rows
 
 
@@ -80,7 +82,7 @@ def test_real_scan_carries_the_successor_directory_observation_without_extra_req
 
 
 @pytest.mark.parametrize("change", ("inactive", "identity", "provider_error"))
-def test_independently_stored_successor_conflict_blocks_automatic_rename(tmp_path, monkeypatch, change):
+def test_independently_stored_successor_conflict_does_not_offer_a_rename(tmp_path, change):
     c = rename_workflow(tmp_path)
     material = (_evidence(record("eodhd_symbol_directory", "inactive", ticker="NEW", expected=False)),)
     if change == "identity":
@@ -88,16 +90,21 @@ def test_independently_stored_successor_conflict_blocks_automatic_rename(tmp_pat
     c["checks"].record(ticker="NEW", at=NOW, evidence=() if change == "provider_error" else material,
         blockers=("massive_rate_limited",) if change == "provider_error" else (), diagnostics={})
     assert guard(c)
-    result = workflow_worker(c, monkeypatch).run(limit=2, mode="live")
-    assert result["failed"] == 0, result
-    assert all(row["kind"] != "symbol_continuation" for row in transition_rows(c))
+    decision = provider_decision(c["service"], "OLD")
+    assert decision["continuation_state"] != "confirmed"
+    assert decision["action"] == "terminal_delisting"
+    assert prepare_snapshot(c)["action"] == "terminal_delisting"
+    assert transition_rows(c) == []
     assert assessment_rows(c)[0]["outcomes"] == ["listing_ended"]
 
 
-def test_successor_observation_is_rechecked_inside_the_apply_transaction(tmp_path, monkeypatch):
+def test_successor_observation_is_rechecked_inside_the_apply_transaction(tmp_path):
     c = rename_workflow(tmp_path)
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
-    transition = transition_rows(c)[0]
+    assert prepare_snapshot(c)["action"] == "symbol_continuation"
+    options = TransitionOptions(execute_on="2026-06-22")
+    preview = c["service"].preview_case(c["case_id"], options=options)
+    transition = c["service"].approve_case(c["case_id"], options=options,
+        preview_sha256=preview["preview_sha256"], before_write=lambda: None)
     original = c["checks"].latest()["OLD"]
     c["now"][0] = "2026-09-05T01:01:00Z"
     negative = replace(record("eodhd_symbol_directory", "inactive", ticker="NEW", expected=False), retrieved_at=c["now"][0])
@@ -165,9 +172,7 @@ def _capture_successor_failure(c):
     return c["checks"].latest()["OLD"]
 
 
-def test_successor_recovery_clears_derived_error_without_rewriting_old_receipt(tmp_path, monkeypatch):
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-
+def test_successor_recovery_clears_derived_error_without_rewriting_old_receipt(tmp_path):
     c = rename_workflow(tmp_path)
     old = _capture_successor_failure(c)
     at = "2026-09-05T01:01:00Z"
@@ -195,17 +200,9 @@ def test_successor_recovery_clears_derived_error_without_rewriting_old_receipt(t
     refresh_provider_checks(c["checks"], tickers=("OLD",), target_ticker="OLD", at=at, provider=ExactRefresh())
     assert "successor_listing_provider_error" not in c["checks"].latest()["OLD"]["blockers"]
     c["now"][0] = at
-    worker = workflow_worker(c, monkeypatch)
-    monkeypatch.setattr(worker, "_clock", lambda: at)
-    monkeypatch.setattr(scheduler, "_clock", lambda: at)
-    result = worker.run(limit=2, mode="live")
-    assert result["failed"] == 0, result
-    transitions = transition_rows(c)
-    assert len(transitions) == 1, assessment_rows(c)
-    transition = transitions[0]
-    assert transition["kind"] == "symbol_continuation"
-    applied = c["service"].execute_transition(transition["transition_id"],
-        preview_sha256=transition["approved_preview_sha256"], trigger="scheduler", before_write=lambda: None)
+    packet = prepare_snapshot(c)
+    assert packet["action"] == "symbol_continuation" and transition_rows(c) == []
+    applied = confirm_snapshot(c, packet)
     assert applied["status"] == "applied", applied
     assert "OLD" not in c["sources"]() and "NEW" in c["sources"]()
     with sqlite3.connect(c["profile"]) as conn:

@@ -6,6 +6,27 @@ import pytest
 from tests.test_security_lifecycle_terminal_workflow import setup_workflow
 
 
+def test_replaced_snapshot_at_write_admission_cannot_create_a_review_receipt(tmp_path):
+    from src.lifecycle_investigation.provider_review import provider_decision, prepare_provider_review
+    from src.ticker_identity_transition import TransitionOptions
+
+    c = setup_workflow(tmp_path, assess=False)
+    digest = provider_decision(c["service"], "OLD")["check_sha256"]
+    calls = []
+
+    def admission():
+        calls.append(True)
+        if len(calls) == 2:
+            c["checks"].record(ticker="OLD", at="2026-09-06T00:00:00Z", evidence=(), diagnostics={})
+
+    with pytest.raises(ValueError, match="provider_snapshot_changed"):
+        prepare_provider_review(c["service"], "OLD", check_sha256=digest,
+                                options=TransitionOptions(execute_on=None), before_write=admission)
+    with sqlite3.connect(c["profile"]) as conn:
+        for table in ("security_lifecycle_automation_runs", "security_lifecycle_assessments", "ticker_identity_transitions"):
+            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+
+
 @pytest.mark.parametrize("ended", ("2023-05-15", "2025-01-15"))
 def test_structured_provider_review_needs_no_llm_or_new_provider_read_and_keeps_confirmation_separate(tmp_path, monkeypatch, ended):
     from src.lifecycle_investigation.provider_review import provider_decision, prepare_provider_review

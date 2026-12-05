@@ -8,7 +8,7 @@ import sqlite3
 import pytest
 
 from src.profile_state import ProfileStateStore
-from src.security_lifecycle_decision_policy import evaluate_automation_decision
+from src.security_lifecycle_provider_authority import evaluate_provider_decision
 from src.security_lifecycle_investigation import observation_fingerprint
 from src.ticker_identity_transition import (
     TickerIdentityTransitionStore,
@@ -21,8 +21,8 @@ from tests.test_security_lifecycle_automatic_rename import (
     assessment_rows,
     rename_workflow,
     transition_rows,
-    workflow_worker,
 )
+from tests.test_security_lifecycle_terminal_workflow import confirm_snapshot, prepare_snapshot, seed_legacy_approval
 
 
 MEMBERSHIP_KINDS = ("manual_lists", "legacy_config_seed")
@@ -114,8 +114,8 @@ def test_automation_preflight_blocks_archived_successor_membership(tmp_path, kin
             previews.append(result)
             return result
 
-        decision = evaluate_automation_decision(
-            case=case, evidence=c["material"], facts=(), current_date=date(2026, 9, 5),
+        decision = evaluate_provider_decision(
+            case=case, evidence=c["material"], current_date=date(2026, 9, 5),
             active_sources=sources, transition_preview=preview,
         )
         assert conn.total_changes == changes
@@ -133,13 +133,13 @@ def test_automation_preflight_blocks_archived_successor_membership(tmp_path, kin
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_worker_cannot_reactivate_archived_successor_membership(tmp_path, monkeypatch, kind):
+def test_preview_cannot_reactivate_archived_successor_membership(tmp_path, kind):
     c = rename_workflow(tmp_path)
     _archive_successor(c, kind)
     before = _owned_state(c)
     sources = c["sources"]()
     archived_at = _successor_archived_at(c, kind)
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
+    packet = prepare_snapshot(c)
     transitions = transition_rows(c)
     # Follow any approved work through the real apply path to expose resurrection.
     for transition in transitions:
@@ -150,15 +150,15 @@ def test_worker_cannot_reactivate_archived_successor_membership(tmp_path, monkey
     assert _successor_archived_at(c, kind) == archived_at
     assert _owned_state(c) == before
     assert c["sources"]() == sources
-    assert result["failed"] == 0
+    assert packet["action"] == "symbol_continuation"
     assert transitions == []
     assert assessment_rows(c)[0]["outcomes"] == ["symbol_changed"]
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_automatic_approval_rechecks_archived_successor_membership(tmp_path, monkeypatch, kind):
+def test_legacy_approval_rechecks_archived_successor_membership(tmp_path, kind):
     c = rename_workflow(tmp_path)
-    assert workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")["accepted"] == 1
+    assert prepare_snapshot(c)["ready"]
     _archive_successor(c, kind)
     before = _owned_state(c)
     preview = c["service"].preview_case(c["case_id"], options=OPTIONS)
@@ -176,10 +176,9 @@ def test_automatic_approval_rechecks_archived_successor_membership(tmp_path, mon
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
 @pytest.mark.parametrize("trigger", ["scheduler", "attended_user"])
-def test_preexisting_automatic_approval_cannot_reactivate_successor(tmp_path, monkeypatch, kind, trigger):
+def test_preexisting_automatic_approval_cannot_reactivate_successor(tmp_path, kind, trigger):
     c = rename_workflow(tmp_path)
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
-    transition = transition_rows(c)[0]
+    transition = seed_legacy_approval(c)
     _archive_successor(c, kind)
     preview = c["service"].preview_case(c["case_id"], options=OPTIONS)
     assert preview["eligible"] is True
@@ -206,9 +205,9 @@ def test_preexisting_automatic_approval_cannot_reactivate_successor(tmp_path, mo
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_automatic_apply_rereads_membership_not_replayed_effects(tmp_path, monkeypatch, kind):
+def test_legacy_apply_rereads_membership_not_replayed_effects(tmp_path, kind):
     c = rename_workflow(tmp_path)
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
+    seed_legacy_approval(c)
     transition = transition_rows(c)[0]
     preview = json.loads(transition["approved_preview_json"])
     _archive_successor(c, kind)
@@ -224,10 +223,10 @@ def test_automatic_apply_rereads_membership_not_replayed_effects(tmp_path, monke
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_attended_review_can_explicitly_reactivate_successor_membership(tmp_path, monkeypatch, kind):
+def test_attended_review_can_explicitly_reactivate_successor_membership(tmp_path, kind):
     c = rename_workflow(tmp_path)
     _archive_successor(c, kind)
-    assert workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")["accepted"] == 1
+    assert prepare_snapshot(c)["ready"]
     preview = c["service"].preview_case(c["case_id"], options=OPTIONS)
     assert preview["eligible"] is True
     assert preview["effects"]["suppression"]["successor_hidden"] is False
@@ -246,16 +245,11 @@ def test_attended_review_can_explicitly_reactivate_successor_membership(tmp_path
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_unrelated_archived_membership_does_not_block_automatic_rename(tmp_path, monkeypatch, kind):
+def test_unrelated_archived_membership_does_not_block_confirmed_rename(tmp_path, kind):
     c = rename_workflow(tmp_path)
     _archive_successor(c, kind, overlapping=False)
     archived_at = _successor_archived_at(c, kind, overlapping=False)
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
-    transition = transition_rows(c)[0]
-    result = c["service"].execute_transition(
-        transition["transition_id"], preview_sha256=transition["approved_preview_sha256"],
-        trigger="scheduler", before_write=lambda: None,
-    )
+    result = confirm_snapshot(c, prepare_snapshot(c))
     assert result["status"] == "applied"
     assert _successor_archived_at(c, kind, overlapping=False) == archived_at
     assert "OLD" not in c["sources"]()

@@ -167,7 +167,7 @@ def test_local_runtime_lifespan_starts_scheduler_and_enumerates_routes(
 ):
     observed = _run_local_runtime_lifespan(monkeypatch, tmp_path)
 
-    assert len(observed["routes"]) == 272
+    assert len(observed["routes"]) == 267
     assert {
         f"{method}\t/sa/article-review{path}\tsrc.api.routes.sa_article_review\t{name}"
         for method, path, name in (
@@ -235,12 +235,6 @@ def test_local_runtime_lifespan_starts_scheduler_and_enumerates_routes(
         "src.api.routes.providers_config\tput_financial_datasets_budget",
         "PUT\t/providers/financial-read-settings\t"
         "src.api.routes.providers_config\tput_financial_read_settings",
-        "GET\t/security-lifecycle/automation\t"
-        "src.api.routes.security_lifecycle\tget_automation_config",
-        "PUT\t/security-lifecycle/automation\t"
-        "src.api.routes.security_lifecycle\tput_automation_config",
-        "POST\t/security-lifecycle/automation/run\t"
-        "src.api.routes.security_lifecycle\trun_due_automation",
         "GET\t/market-data/price-repair/operations\t"
         "src.api.routes.market_data\tprice_repair_operations",
         "GET\t/market-data/price-repair/{repair_id}\t"

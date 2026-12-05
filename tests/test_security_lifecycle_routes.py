@@ -166,20 +166,19 @@ def _client(context, monkeypatch, *, permissions=None):
     monkeypatch.setattr(routes, "_utc_now", lambda: _AT)
     if permissions is not None:
         monkeypatch.setattr(routes, "require_db_write", permissions)
-        monkeypatch.setattr(routes, "require_profile_state_write", permissions)
     return TestClient(app)
 
 
-def _add_manual(client, case_id):
-    response = client.post(
-        f"/security-lifecycle/cases/{case_id}/evidence",
-        json={"text": "Official issuer evidence.", "url": None},
+def _stored_evidence(context):
+    return context["store"].add_evidence(
+        case_id=context["case_id"], run_id=None, kind="manual_text", adapter="manual",
+        excerpt="Official issuer evidence.", source_url=None, title=None, publisher=None,
+        domain=None, source_published_at=None, retrieved_at=None, mime_type="text/plain",
+        document_status=None, at=_AT, source_family="manual",
     )
-    assert response.status_code == 200
-    return response.json()["evidence_id"]
 
 
-def _create_draft(client, context, evidence_id):
+def _create_draft(client, context, evidence_id=None):
     response = client.post(
         f"/security-lifecycle/cases/{context['case_id']}/assessments",
         json={
@@ -193,8 +192,7 @@ def _create_draft(client, context, evidence_id):
                     "reference_kind": "observation",
                     "cited_content_sha256": context["fingerprint"],
                 },
-                {"reference_kind": "evidence", "evidence_id": evidence_id}
-            ],
+            ] + ([{"reference_kind": "evidence", "evidence_id": evidence_id}] if evidence_id else []),
             "successor_ticker": "EA2",
         },
     )
@@ -322,7 +320,7 @@ def test_accept_assessment_route_keeps_action_execution_out_of_scope(tmp_path, m
     context = _build_context(tmp_path)
     try:
         client = _client(context, monkeypatch)
-        evidence_id = _add_manual(client, context["case_id"])
+        evidence_id = _stored_evidence(context)
         assessment_id = _create_draft(client, context, evidence_id)
         response = client.post(
             f"/security-lifecycle/assessments/{assessment_id}/accept"
@@ -382,7 +380,7 @@ def test_acknowledge_and_reopen_routes_preserve_distinct_workflow_commands(tmp_p
     context = _build_context(tmp_path)
     try:
         client = _client(context, monkeypatch)
-        _add_manual(client, context["case_id"])
+        _stored_evidence(context)
         acknowledged = client.post(
             f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
             json={"reason": "evidence_insufficient", "note": "No decisive source."},
@@ -423,6 +421,11 @@ def actual_app_route_rows():
         pytest.param("GET", "/security-lifecycle/reviews/{review_id}", id="current-review-detail"),
         pytest.param("POST", "/security-lifecycle/evidence/{evidence_id}/translations", id="evidence-translation"),
         pytest.param("POST", "/security-lifecycle/cases/{case_id}/automation/run", id="case-automation"),
+        pytest.param("GET", "/security-lifecycle/automation", id="retired-schedule"),
+        pytest.param("GET", "/security-lifecycle/candidates", id="retired-filing-candidates"),
+        pytest.param("PUT", "/security-lifecycle/automation", id="retired-schedule-config"),
+        pytest.param("POST", "/security-lifecycle/automation/run", id="retired-scan"),
+        pytest.param("POST", "/security-lifecycle/cases/{case_id}/evidence", id="retired-manual-evidence"),
         pytest.param("GET", "/security-lifecycle/review-confirmations/{transition_id}", id="review-confirmation"),
     ),
 )
@@ -433,23 +436,18 @@ def test_actual_app_excludes_unused_lifecycle_http_entry(actual_app_route_rows, 
 def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_routes(actual_app_route_rows):
     rows = actual_app_route_rows
     expected = {
-        ("GET", "/security-lifecycle/automation"),
         ("GET", "/market-data/price-repair/operations"),
         ("GET", "/market-data/price-repair/{repair_id}"),
         ("POST", "/market-data/price-repair/{repair_id}/resume"),
-        ("PUT", "/security-lifecycle/automation"),
         ("GET", "/security-lifecycle/cases"),
         ("GET", "/security-lifecycle/reviews"),
-        ("GET", "/security-lifecycle/candidates"),
         ("GET", "/security-lifecycle/cases/{case_id}"),
-        ("POST", "/security-lifecycle/automation/run"),
         ("GET", "/security-lifecycle/investigations/{run_id}"),
         ("POST", "/security-lifecycle/acknowledgements/{acknowledgement_id}/reopen"),
         ("POST", "/security-lifecycle/action-proposals/{proposal_id}/dismiss"),
         ("POST", "/security-lifecycle/assessments/{assessment_id}/accept"),
         ("POST", "/security-lifecycle/cases/{case_id}/acknowledgements"),
         ("POST", "/security-lifecycle/cases/{case_id}/assessments"),
-        ("POST", "/security-lifecycle/cases/{case_id}/evidence"),
         ("GET", "/security-lifecycle/cases/{case_id}/transition-preview"),
         ("POST", "/security-lifecycle/cases/{case_id}/approve-transition"),
         ("GET", "/security-lifecycle/cases/{case_id}/review"),
@@ -464,7 +462,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ),
     }
     assert expected <= rows
-    assert len(rows) == 272
+    assert len(rows) == 267
     assert ("GET", "/sa/article-review/batches/{batch_id}/articles/{article_id}") in rows
     assert ("GET", "/sa/market-news/{news_id}/capture") in rows
     assert ("POST", "/sa/article-review/reader/versions") in rows
@@ -548,663 +546,6 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("PUT", "/market-data/security-lifecycle/events/{event_id}"),
         ("PUT", "/market-data/security-lifecycle/relationships/{relationship_id}"),
     }.isdisjoint(rows)
-
-
-def test_automation_config_get_defaults_and_put_replaces_all_four_keys(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-
-    context = _build_context(tmp_path)
-    permission_calls = []
-    monkeypatch.setattr(
-        routes,
-        "_automation_now",
-        lambda: datetime(2026, 8, 31, 5, 0, tzinfo=timezone.utc),
-    )
-    try:
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, detail: permission_calls.append(
-                (action, detail)
-            ),
-        )
-
-        initial = client.get("/security-lifecycle/automation")
-        assert initial.status_code == 200
-        assert initial.json()["config_status"] == "valid"
-        assert initial.json()["config"] == {
-            "enabled": False,
-            "interval_minutes": 5,
-            "batch_limit": 2,
-            "apply_profile_transitions": False,
-        }
-        assert initial.json()["schedule"] == {
-            "status": "disabled",
-            "last_attempt_at": None,
-            "next_scheduled_at": None,
-        }
-        assert initial.json()["current_progress"] == []
-        assert initial.json()["telemetry_status"] == "absent"
-        assert initial.json()["latest_failed_runs"] == []
-
-        replacement = {
-            "enabled": False,
-            "interval_minutes": 60,
-            "batch_limit": 1,
-            "apply_profile_transitions": True,
-        }
-        updated = client.put(
-            "/security-lifecycle/automation",
-            json=replacement,
-        )
-        assert updated.status_code == 200
-        assert updated.json() == {
-            "config_status": "valid",
-            "config": replacement,
-        }
-        after = client.get("/security-lifecycle/automation").json()
-        assert after["config_status"] == "valid"
-        assert after["config"] == replacement
-        assert after["schedule"] == {
-            "status": "disabled",
-            "last_attempt_at": None,
-            "next_scheduled_at": None,
-        }
-        assert permission_calls == [
-            ("security_lifecycle_automation_config_update", replacement)
-        ]
-    finally:
-        context["profile_conn"].close()
-
-
-def test_automation_status_combines_shared_schedule_durable_truth_and_live_progress(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-    from src.service.security_lifecycle_automation_runtime import (
-        LifecycleAutomationProgressRegistry,
-    )
-    from src.service.security_lifecycle_automation_config import ENABLED_KEY
-
-    context = _build_context(tmp_path)
-    context["settings_store"].set_setting(ENABLED_KEY, "true")
-    registry = LifecycleAutomationProgressRegistry()
-    registry.begin(
-        trigger="manual_case",
-        request_id="slao_status_request",
-        case_id=context["case_id"],
-        started_at=datetime(2026, 8, 31, 4, 59, tzinfo=timezone.utc),
-    )
-    registry.advance(
-        request_id="slao_status_request",
-        case_id=context["case_id"],
-        stage="sec",
-    )
-    latest_result = {
-        "status": "partial",
-        "reason": "case_processing_failed",
-        "selected": 1,
-        "processed": 1,
-        "accepted": 0,
-        "drafted": 0,
-        "blocked": 0,
-        "failed": 1,
-        "skipped_current": 0,
-        "case_ids": [context["case_id"]],
-        "result_version": 2,
-        "case_outcomes": {context["case_id"]: "failed"},
-    }
-    durable = {
-        "telemetry_status": "valid",
-        "last_attempt": "2026-08-31T04:55:00Z",
-        "last_status": "failed",
-        "latest_result": latest_result,
-        "active_incident": {
-            "case_failures": {
-                context["case_id"]: {
-                    "run_id": "slar_failed",
-                    "recovery": "new_attempt",
-                }
-            },
-            "scheduler_failure": None,
-        },
-        "latest_failed_runs": [
-            {
-                "run_id": "slar_failed",
-                "case_id": context["case_id"],
-                "failure_code": "internal_error",
-                "started_at": "2026-08-31T04:55:00Z",
-                "finished_at": "2026-08-31T04:55:01Z",
-                "updated_at": "2026-08-31T04:55:01Z",
-            }
-        ],
-    }
-    monkeypatch.setattr(
-        routes,
-        "read_security_lifecycle_automation_durable_status",
-        lambda _path: durable,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        routes,
-        "lifecycle_automation_progress_registry",
-        lambda: registry,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        routes,
-        "_automation_now",
-        lambda: datetime(2026, 8, 31, 5, 0, tzinfo=timezone.utc),
-        raising=False,
-    )
-    try:
-        response = _client(context, monkeypatch).get(
-            "/security-lifecycle/automation"
-        )
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "config_status": "valid",
-            "config": {
-                "enabled": True,
-                "interval_minutes": 5,
-                "batch_limit": 2,
-                "apply_profile_transitions": False,
-            },
-            "schedule": {
-                "status": "due",
-                "last_attempt_at": "2026-08-31T04:55:00Z",
-                "next_scheduled_at": "2026-08-31T05:00:00Z",
-            },
-            "telemetry_status": "valid",
-            "last_status": "failed",
-            "last_result": latest_result,
-            "active_incident": durable["active_incident"],
-            "latest_failed_runs": durable["latest_failed_runs"],
-            "current_progress": [
-                {
-                    "trigger": "manual_case",
-                    "request_id": "slao_status_request",
-                    "case_id": context["case_id"],
-                    "started_at": "2026-08-31T04:59:00Z",
-                    "current_stage": "sec",
-                    "completed_stages": ["preparing"],
-                    "skipped_stages": [],
-                }
-            ],
-        }
-    finally:
-        context["profile_conn"].close()
-
-
-def test_automation_status_after_restart_uses_reconciled_failure_not_fake_stage(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-    from src.scheduler_state import SchedulerStateStore
-    from src.security_lifecycle_fact_kernel import SecurityLifecycleFactKernel
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-    from src.service.job_runs_store import JobRunsLocalStore
-    from src.service.security_lifecycle_automation_runtime import (
-        LifecycleAutomationProgressRegistry,
-    )
-
-    context = _build_context(tmp_path)
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(context["profile_path"]))
-    monkeypatch.setenv("ARKSCOPE_LOCK_DIR", str(tmp_path / "locks"))
-    JobRunsLocalStore(context["profile_path"])
-    claim = SecurityLifecycleFactKernel(context["store"]).reserve_run(
-        case_id=context["case_id"],
-        observation_fingerprint_sha256=context["fingerprint"],
-        policy_version="trusted-lifecycle-automation-v4",
-        mode="live",
-        execution_revision="trusted-lifecycle-execution-r1",
-        execution_owner_id="previous-process-owner",
-        query_context={"case_id": context["case_id"], "ticker": "EA"},
-        diagnostics={},
-        at="2026-08-31T04:55:00Z",
-    )
-    SchedulerStateStore(context["profile_path"]).record_attempt(
-        "security_lifecycle.automation",
-        datetime(2026, 8, 31, 4, 55, tzinfo=timezone.utc),
-    )
-    assert scheduler.reconcile_interrupted_security_lifecycle_automation(
-        now=datetime(2026, 8, 31, 5, 0, tzinfo=timezone.utc)
-    )["status"] == "reconciled"
-    restarted_registry = LifecycleAutomationProgressRegistry()
-    monkeypatch.setattr(
-        routes,
-        "lifecycle_automation_progress_registry",
-        lambda: restarted_registry,
-    )
-    monkeypatch.setattr(
-        routes,
-        "_automation_now",
-        lambda: datetime(2026, 8, 31, 5, 0, tzinfo=timezone.utc),
-    )
-    try:
-        response = _client(context, monkeypatch).get(
-            "/security-lifecycle/automation"
-        )
-
-        assert response.status_code == 200
-        payload = response.json()
-        assert payload["current_progress"] == []
-        assert payload["last_status"] == "failed"
-        assert payload["active_incident"]["case_failures"] == {
-            context["case_id"]: {
-                "run_id": claim.run_id,
-                "recovery": "new_attempt",
-            }
-        }
-        assert payload["latest_failed_runs"] == [
-            {
-                "run_id": claim.run_id,
-                "case_id": context["case_id"],
-                "failure_code": "internal_error",
-                "started_at": "2026-08-31T04:55:00Z",
-                "finished_at": "2026-08-31T05:00:00Z",
-                "updated_at": "2026-08-31T05:00:00Z",
-            }
-        ]
-    finally:
-        context["profile_conn"].close()
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {
-            "enabled": True,
-            "interval_minutes": 5,
-            "batch_limit": 2,
-        },
-        {
-            "enabled": True,
-            "interval_minutes": 5,
-            "batch_limit": 2,
-            "apply_profile_transitions": False,
-            "unexpected": True,
-        },
-        {
-            "enabled": "true",
-            "interval_minutes": 5,
-            "batch_limit": 2,
-            "apply_profile_transitions": False,
-        },
-    ],
-)
-def test_automation_config_put_requires_an_exact_strict_body(
-    tmp_path,
-    monkeypatch,
-    body,
-):
-    context = _build_context(tmp_path)
-    try:
-        response = _client(context, monkeypatch).put(
-            "/security-lifecycle/automation",
-            json=body,
-        )
-        assert response.status_code == 422
-        assert context["settings_store"].get_settings_snapshot(
-            (
-                "security_lifecycle.automation.enabled",
-                "security_lifecycle.automation.interval_minutes",
-                "security_lifecycle.automation.batch_limit",
-                "security_lifecycle.automation.apply_profile_transitions",
-            )
-        ) == {}
-    finally:
-        context["profile_conn"].close()
-
-
-def test_invalid_stored_automation_config_is_visible_and_blocks_manual_run(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-
-    context = _build_context(tmp_path)
-    context["settings_store"].set_setting(
-        "security_lifecycle.automation.interval_minutes",
-        "05",
-    )
-    dispatch_calls = []
-    monkeypatch.setattr(
-        routes,
-        "dispatch_and_record_security_lifecycle_automation",
-        lambda **kwargs: dispatch_calls.append(kwargs) or {"status": "started"},
-    )
-    try:
-        client = _client(context, monkeypatch, permissions=lambda *_args: None)
-        status = client.get("/security-lifecycle/automation")
-        run = client.post("/security-lifecycle/automation/run")
-
-        assert status.status_code == 200
-        assert status.json()["config_status"] == "invalid"
-        assert status.json()["config"] is None
-        assert status.json()["invalid_keys"] == [
-            "security_lifecycle.automation.interval_minutes"
-        ]
-        assert status.json()["schedule"] == {
-            "status": "invalid",
-            "last_attempt_at": None,
-            "next_scheduled_at": None,
-        }
-        assert status.json()["current_progress"] == []
-        assert run.status_code == 409
-        assert run.json()["detail"] == {
-            "code": "automation_config_invalid",
-            "invalid_keys": [
-                "security_lifecycle.automation.interval_minutes"
-            ],
-        }
-        assert dispatch_calls == []
-    finally:
-        context["profile_conn"].close()
-
-
-@pytest.mark.parametrize(
-    "endpoint",
-    (
-        "/security-lifecycle/automation/run",
-    ),
-)
-def test_manual_run_reports_profile_config_store_failure_as_typed_503(
-    tmp_path,
-    monkeypatch,
-    endpoint,
-):
-    context = _build_context(tmp_path)
-
-    def unavailable(_keys):
-        raise sqlite3.OperationalError("private path must not leak")
-
-    monkeypatch.setattr(
-        context["settings_store"],
-        "get_settings_snapshot",
-        unavailable,
-    )
-    try:
-        response = _client(
-            context,
-            monkeypatch,
-            permissions=lambda *_args: None,
-        ).post(endpoint.format(case_id=context["case_id"]))
-
-        assert response.status_code == 503
-        assert response.json()["detail"] == {
-            "code": "security_lifecycle_profile_store_unavailable",
-            "store": "profile",
-        }
-        assert "private path" not in response.text
-    finally:
-        context["profile_conn"].close()
-
-
-def test_manual_run_bypasses_disabled_schedule_but_uses_batch_and_live_mutation_gate(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-    from src.service.security_lifecycle_automation_config import (
-        APPLY_PROFILE_TRANSITIONS_KEY,
-    )
-
-    context = _build_context(tmp_path)
-    context["settings_store"].update_settings(
-        {
-            "security_lifecycle.automation.enabled": "false",
-            "security_lifecycle.automation.interval_minutes": "60",
-            "security_lifecycle.automation.batch_limit": "1",
-            APPLY_PROFILE_TRANSITIONS_KEY: "false",
-        }
-    )
-    dispatch_calls = []
-    monkeypatch.setattr(
-        routes,
-        "dispatch_and_record_security_lifecycle_automation",
-        lambda **kwargs: dispatch_calls.append(kwargs) or {"status": "started"},
-    )
-    try:
-        response = _client(
-            context,
-            monkeypatch,
-            permissions=lambda *_args: None,
-        ).post("/security-lifecycle/automation/run")
-
-        assert response.status_code == 200
-        assert response.json() == {"scope": "due", "status": "started"}
-        assert len(dispatch_calls) == 1
-        call = dispatch_calls[0]
-        mutation_allowed = call.pop("transition_mutation_allowed")
-        assert call == {"limit": 1, "trigger": "manual_due"}
-        assert mutation_allowed() is False
-        context["settings_store"].set_setting(
-            APPLY_PROFILE_TRANSITIONS_KEY,
-            "true",
-        )
-        assert mutation_allowed() is False
-        context["settings_store"].set_setting(
-            "security_lifecycle.automation.enabled", "true",
-        )
-        assert mutation_allowed() is True
-    finally:
-        context["profile_conn"].close()
-
-
-def test_manual_run_live_mutation_gate_raises_typed_store_unavailable(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-    from src.service.ticker_identity_scheduler import (
-        AutomationTransitionMutationAuthorityUnavailable,
-    )
-
-    context = _build_context(tmp_path)
-    dispatch_calls = []
-    monkeypatch.setattr(
-        routes,
-        "dispatch_and_record_security_lifecycle_automation",
-        lambda **kwargs: dispatch_calls.append(kwargs) or {"status": "started"},
-    )
-    try:
-        response = _client(
-            context,
-            monkeypatch,
-            permissions=lambda *_args: None,
-        ).post("/security-lifecycle/automation/run")
-        mutation_allowed = dispatch_calls[0]["transition_mutation_allowed"]
-
-        def unavailable(_keys):
-            raise sqlite3.OperationalError("private path must not leak")
-
-        monkeypatch.setattr(
-            context["settings_store"],
-            "get_settings_snapshot",
-            unavailable,
-        )
-
-        assert response.status_code == 200
-        with pytest.raises(
-            AutomationTransitionMutationAuthorityUnavailable
-        ) as raised:
-            mutation_allowed()
-        assert isinstance(raised.value.__cause__, sqlite3.OperationalError)
-        assert "private path" not in str(raised.value)
-    finally:
-        context["profile_conn"].close()
-
-
-def test_global_automation_run_dispatches_the_recorded_due_boundary(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-
-    context = _build_context(tmp_path)
-    permission_calls = []
-    dispatch_calls = []
-
-    try:
-        monkeypatch.setattr(
-            routes,
-            "dispatch_and_record_security_lifecycle_automation",
-            lambda **kwargs: dispatch_calls.append(kwargs) or {"status": "started"},
-        )
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, detail: permission_calls.append(
-                (action, detail)
-            ),
-        )
-
-        response = client.post("/security-lifecycle/automation/run")
-
-        assert response.status_code == 200
-        assert response.json() == {"scope": "due", "status": "started"}
-        mutation_allowed = dispatch_calls[0].pop("transition_mutation_allowed")
-        assert mutation_allowed() is False
-        assert dispatch_calls == [{"limit": 2, "trigger": "manual_due"}]
-        assert permission_calls == [
-            ("security_lifecycle_run_automation", {"scope": "due"})
-        ]
-    finally:
-        context["profile_conn"].close()
-
-
-def test_global_automation_run_returns_typed_skip_on_real_flock_collision(
-    tmp_path,
-    monkeypatch,
-):
-    from src.api.routes import security_lifecycle as routes
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-    from src.service.security_lifecycle_automation_runtime import (
-        lifecycle_automation_execution_lock,
-    )
-
-    context = _build_context(tmp_path)
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(context["profile_path"]))
-    monkeypatch.setenv("ARKSCOPE_LOCK_DIR", str(tmp_path / "locks"))
-    try:
-        monkeypatch.setattr(
-            scheduler.threading,
-            "Thread",
-            lambda **_kwargs: pytest.fail("collision must not start a thread"),
-        )
-        client = _client(context, monkeypatch, permissions=lambda *_args: None)
-
-        with lifecycle_automation_execution_lock():
-            skipped = client.post("/security-lifecycle/automation/run")
-
-        assert skipped.status_code == 200
-        assert skipped.json() == {
-            "reason": "already_running",
-            "scope": "due",
-            "status": "skipped",
-        }
-    finally:
-        context["profile_conn"].close()
-
-
-def test_global_automation_run_reconciles_a_stale_running_row_after_lock_acquisition(
-    tmp_path,
-    monkeypatch,
-):
-    from src.security_lifecycle_fact_kernel import SecurityLifecycleFactKernel
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-
-    context = _build_context(tmp_path)
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(context["profile_path"]))
-    monkeypatch.setenv("ARKSCOPE_LOCK_DIR", str(tmp_path / "locks"))
-    running = SecurityLifecycleFactKernel(context["store"]).reserve_run(
-        case_id=context["case_id"],
-        observation_fingerprint_sha256=context["fingerprint"],
-        policy_version="trusted-lifecycle-automation-v4",
-        mode="live",
-        execution_revision="trusted-lifecycle-execution-r1",
-        execution_owner_id="route-running-owner",
-        query_context={"case_id": context["case_id"], "ticker": "EA"},
-        diagnostics={},
-        at=_AT,
-    )
-
-    class ImmediateThread:
-        def __init__(self, *, target, kwargs, **_ignored):
-            self.target = target
-            self.kwargs = kwargs
-
-        def start(self):
-            self.target(**self.kwargs)
-
-    worker_calls = []
-
-    def run_batch(**kwargs):
-        row = context["store"].get_automation_run(running.run_id)
-        assert row["status"] == "failed"
-        assert row["failure_code"] == "internal_error"
-        worker_calls.append(kwargs)
-        return {
-            "result_version": 2,
-            "case_outcomes": {},
-            "status": "succeeded",
-            "reason": None,
-            "selected": 0,
-            "processed": 0,
-            "accepted": 0,
-            "drafted": 0,
-            "blocked": 0,
-            "failed": 0,
-            "skipped_current": 0,
-            "case_ids": [],
-        }
-
-    try:
-        monkeypatch.setattr(scheduler.threading, "Thread", ImmediateThread)
-        monkeypatch.setattr(scheduler, "_run_owned_automation_batch", run_batch)
-        client = _client(context, monkeypatch, permissions=lambda *_args: None)
-
-        response = client.post("/security-lifecycle/automation/run")
-
-        assert response.status_code == 200
-        payload = response.json()
-        request_id = payload.pop("request_id")
-        assert request_id.startswith("slao_")
-        assert payload == {
-            "scope": "due",
-            "status": "started",
-        }
-        assert len(worker_calls) == 1
-        mutation_allowed = worker_calls[0].pop("transition_mutation_allowed")
-        progress_registry = worker_calls[0].pop("progress_registry")
-        assert mutation_allowed() is False
-        assert (
-            progress_registry
-            is scheduler.lifecycle_automation_progress_registry()
-        )
-        assert worker_calls == [
-            {
-                "limit": 2,
-                "at": worker_calls[0]["at"],
-                "execution_owner_id": worker_calls[0]["execution_owner_id"],
-                "target_case_id": None,
-                "allow_new_attempt": False,
-                "request_id": request_id,
-                "trigger": "manual_due",
-            }
-        ]
-        assert context["store"].get_automation_run(running.run_id)["status"] == (
-            "failed"
-        )
-    finally:
-        context["profile_conn"].close()
 
 
 def test_operator_detail_reaches_local_audit_and_ai_tool_identically(
@@ -1308,8 +649,8 @@ def test_local_audit_and_ai_share_one_exact_closed_automation_run_projection(
 
         real_get_case = context["service"].get_case
 
-        def get_case_with_future_field(case_id):
-            case = real_get_case(case_id)
+        def get_case_with_future_field(case_id, *, include_archived=False):
+            case = real_get_case(case_id, include_archived=include_archived)
             case["automation_runs"][0]["future_run_field"] = (
                 "private-run-future-sentinel"
             )
@@ -1378,7 +719,7 @@ def test_case_detail_separates_source_evidence_assessment_acknowledgement_and_pr
     try:
         automation_assessment_id = _create_automation_draft(context)
         client = _client(context, monkeypatch)
-        evidence_id = _add_manual(client, context["case_id"])
+        evidence_id = _stored_evidence(context)
         evidence = dict(
             context["profile_conn"].execute(
                 "SELECT * FROM security_lifecycle_evidence WHERE evidence_id=?",
@@ -1505,7 +846,7 @@ def test_active_case_readers_share_closed_projection_and_compact_listing_dto(
             _insert_automation_evidence(context, **values)
         context["profile_conn"].commit()
         client = _client(context, monkeypatch)
-        _add_manual(client, context["case_id"])
+        _stored_evidence(context)
 
         primary = client.get(
             f"/security-lifecycle/cases/{context['case_id']}"
@@ -1594,7 +935,7 @@ def test_case_readers_omit_one_malformed_listing_without_losing_the_case_or_othe
         )
         context["profile_conn"].commit()
         client = _client(context, monkeypatch)
-        _add_manual(client, context["case_id"])
+        _stored_evidence(context)
 
         primary = client.get(
             f"/security-lifecycle/cases/{context['case_id']}"
@@ -1688,15 +1029,15 @@ def test_case_write_routes_call_db_write_before_persistence(tmp_path, monkeypatc
         assert context["profile_conn"].execute(
             "SELECT COUNT(*) FROM security_lifecycle_cases"
         ).fetchone()[0] == 0
-        evidence_id = _add_manual(client, context["case_id"])
+        assessment_id = _create_draft(client, context)
         assert context["profile_conn"].execute(
             "SELECT COUNT(*) FROM security_lifecycle_cases"
         ).fetchone()[0] == 1
-        assessment_id = _create_draft(client, context, evidence_id)
         accepted = client.post(
             f"/security-lifecycle/assessments/{assessment_id}/accept"
         )
         proposal_id = accepted.json()["proposals"][0]["proposal_id"]
+        _stored_evidence(context)
         acknowledged = client.post(
             f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
             json={"reason": "evidence_insufficient", "note": None},
@@ -1708,7 +1049,6 @@ def test_case_write_routes_call_db_write_before_persistence(tmp_path, monkeypatc
         assert client.post(
             f"/security-lifecycle/action-proposals/{proposal_id}/dismiss"
         ).status_code == 200
-        assert calls.count("security_lifecycle_add_evidence") == 1
         assert calls.count("security_lifecycle_create_assessment") == 1
         assert calls.count("security_lifecycle_accept_assessment") == 1
         assert calls.count("security_lifecycle_acknowledge_case") == 1
@@ -1729,7 +1069,7 @@ def test_dismiss_proposal_route_does_not_apply_any_profile_action(tmp_path, monk
         )
         context["profile_conn"].commit()
         client = _client(context, monkeypatch)
-        evidence_id = _add_manual(client, context["case_id"])
+        evidence_id = _stored_evidence(context)
         assessment_id = _create_draft(client, context, evidence_id)
         proposal_id = client.post(
             f"/security-lifecycle/assessments/{assessment_id}/accept"
@@ -1752,58 +1092,6 @@ def test_dismiss_proposal_route_does_not_apply_any_profile_action(tmp_path, monk
                 "SELECT ticker,value FROM universe_sentinel"
             ).fetchall()
         ] == [("EA", "unchanged")]
-    finally:
-        context["profile_conn"].close()
-
-
-def test_manual_evidence_route_adds_url_or_text_without_network_access(tmp_path, monkeypatch):
-    context = _build_context(tmp_path)
-    socket_calls: list[object] = []
-    permission_calls: list[str] = []
-    monkeypatch.setattr(
-        "socket.create_connection",
-        lambda *args, **kwargs: socket_calls.append((args, kwargs)),
-    )
-    try:
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, _detail: permission_calls.append(action),
-        )
-        text = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/evidence",
-            json={"text": "Issuer statement.", "url": None},
-        )
-        url = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/evidence",
-            json={"text": None, "url": "https://example.com/issuer-notice"},
-        )
-        assert text.status_code == 200
-        assert url.status_code == 200
-        invalid = [
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/evidence",
-                json={"text": None, "url": None},
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/evidence",
-                json={"text": "text", "url": "https://example.com/issuer"},
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/evidence",
-                json={"text": None, "url": "http://example.com/issuer"},
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/evidence",
-                json={"text": "contains\u0000nul", "url": None},
-            ),
-        ]
-        assert [item.status_code for item in invalid] == [422, 422, 422, 422]
-        assert permission_calls == [
-            "security_lifecycle_add_evidence",
-            "security_lifecycle_add_evidence",
-        ]
-        assert socket_calls == []
     finally:
         context["profile_conn"].close()
 
@@ -1883,8 +1171,8 @@ def test_route_failure_is_typed_and_never_falls_back_to_one_store(tmp_path, monk
             permissions=lambda action, _detail: permission_calls.append(action),
         )
         manual = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/evidence",
-            json={"text": "Issuer statement.", "url": None},
+            f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
+            json={"reason": "evidence_insufficient", "note": None},
         )
         assert manual.status_code == 503
         assert manual.json()["detail"] == {
@@ -1940,62 +1228,6 @@ def test_case_list_route_admits_only_closed_queue_buckets():
     assert len(calls) == 1
 
 
-def test_sec_candidate_audit_route_forwards_only_closed_state_filter():
-    from src.api import dependencies
-    from src.api.routes import security_lifecycle as routes
-
-    calls = []
-
-    class Service:
-        def list_sec_candidates(self, **filters):
-            calls.append(filters)
-            return {
-                "candidates": [
-                    {
-                        "case_id": "case-screened",
-                        "ticker": "QUIET",
-                        "issuer_name": "Quiet Issuer",
-                        "filing_form": "8-K",
-                        "filing_items": ["2.01"],
-                        "filing_date": "2026-08-20",
-                        "evidence_url": "https://www.sec.gov/Archives/quiet.htm",
-                        "admission_state": "screened_out",
-                        "admission_reason": "no_material_tracked_security_fact",
-                    }
-                ],
-                "count": 1,
-                "state_counts": {
-                    "admitted": 0,
-                    "needs_review": 0,
-                    "pending": 0,
-                    "screened_out": 1,
-                },
-            }
-
-    app = FastAPI()
-    app.include_router(routes.router)
-    app.dependency_overrides[dependencies.get_security_lifecycle_read_service] = (
-        Service
-    )
-    client = TestClient(app)
-
-    response = client.get(
-        "/security-lifecycle/candidates?admission_state=screened_out&limit=20"
-    )
-    assert response.status_code == 200
-    assert response.json()["candidates"][0]["admission_reason"] == (
-        "no_material_tracked_security_fact"
-    )
-    assert calls == [{"admission_state": "screened_out", "limit": 20}]
-
-    invalid = client.get(
-        "/security-lifecycle/candidates?admission_state=not-a-state"
-    )
-    assert invalid.status_code == 422
-    assert invalid.json() == {"detail": {"code": "admission_state"}}
-    assert len(calls) == 1
-
-
 def test_route_writes_do_not_mutate_universe_portfolio_sa_or_market_history(tmp_path, monkeypatch):
     context = _build_context(tmp_path)
     try:
@@ -2010,7 +1242,7 @@ def test_route_writes_do_not_mutate_universe_portfolio_sa_or_market_history(tmp_
         context["profile_conn"].commit()
         market_before = hashlib.sha256(context["market_path"].read_bytes()).hexdigest()
         client = _client(context, monkeypatch)
-        _add_manual(client, context["case_id"])
+        _create_draft(client, context)
         assert [
             tuple(row)
             for row in context["profile_conn"].execute(
@@ -2059,13 +1291,6 @@ def test_source_missing_case_detail_remains_queryable(tmp_path, monkeypatch):
         assert [item["case_id"] for item in integrity.json()["cases"]] == [
             context["case_id"]
         ]
-        manual = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/evidence",
-            json={"text": "Manual data-integrity note.", "url": None},
-        )
-        assert manual.status_code == 200
-        assert permission_calls == ["security_lifecycle_add_evidence"]
-
         attempts = [
             client.post(
                 f"/security-lifecycle/cases/{context['case_id']}/assessments",
@@ -2092,7 +1317,7 @@ def test_source_missing_case_detail_remains_queryable(tmp_path, monkeypatch):
         assert {
             item.json()["detail"]["code"] for item in attempts
         } == {"source_observation_missing"}
-        assert permission_calls == ["security_lifecycle_add_evidence"]
+        assert permission_calls == []
     finally:
         context["profile_conn"].close()
 

@@ -20,7 +20,6 @@ from data_sources.listing_authority_transport import (
 )
 from src.market_sessions import latest_completed_market_date, normalize_now_et
 from src.security_lifecycle_schema import AUTOMATION_BLOCKER_CODES
-from src.security_lifecycle_sec_evidence import IdentityContext
 
 
 LISTING_STATUSES = frozenset({"active", "inactive", "not_found", "unverified"})
@@ -114,6 +113,11 @@ class ListingEvidenceFailure(ValueError):
             raise ValueError("listing_failure_code")
         self.code = code
         super().__init__(code)
+
+
+@dataclass(frozen=True)
+class IdentityContext:
+    current_ticker: str
 
 
 @dataclass(frozen=True)

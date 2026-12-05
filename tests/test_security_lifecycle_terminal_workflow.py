@@ -79,6 +79,31 @@ def setup_workflow(tmp_path, *, ticker="OLD", ended="2025-01-15", event_availabl
                 sources=sources, observed=observed, material=material, ended=ended)
 
 
+def prepare_snapshot(c):
+    from src.lifecycle_investigation.provider_review import prepare_provider_review, provider_decision
+
+    ticker = c["observed"]["ticker"]
+    decision = provider_decision(c["service"], ticker)
+    return prepare_provider_review(c["service"], ticker, check_sha256=decision["check_sha256"],
+        options=TransitionOptions(execute_on=None), before_write=lambda: None)
+
+
+def confirm_snapshot(c, packet):
+    return c["service"].confirm_review(packet["case_id"], assessment_id=packet["assessment_id"],
+        packet_sha256=packet["packet_sha256"], action=packet["action"],
+        options=TransitionOptions(**packet["options"]), before_write=lambda: None)
+
+
+def seed_legacy_approval(c):
+    """Seed a historical policy receipt for read, veto and reversal tests."""
+    packet = prepare_snapshot(c)
+    options = TransitionOptions(execute_on=packet["options"]["execute_on"])
+    preview = c["service"].preview_case(c["case_id"], options=options)
+    with sqlite3.connect(c["profile"]) as conn:
+        return TickerIdentityTransitionStore(conn, clock=lambda: c["now"][0]).approve_automation(
+            preview=preview, approved_preview_sha256=preview["preview_sha256"])
+
+
 @pytest.mark.parametrize("ticker,ended", [("ARCH", "2025-01-15"), ("LTHM", "2024-01-05"), ("TA", "2023-05-16")])
 def test_reviewed_legacy_delisting_stops_shared_scope_and_sa_sync_cannot_resurrect(tmp_path, monkeypatch, ticker, ended):
     from tests.news_scope_support import assert_news_cli_scope
@@ -103,8 +128,8 @@ def test_reviewed_legacy_delisting_stops_shared_scope_and_sa_sync_cannot_resurre
     with sqlite3.connect(c["profile"]) as conn:
         other_members = conn.execute("SELECT * FROM watchlist_memberships WHERE ticker='LIVE'").fetchall()
     assert ticker in c["sources"]()
-    result = workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")
-    assert result["failed"] == 0, result
+    packet = prepare_snapshot(c)
+    assert packet["ready"] and packet["action"] == "terminal_delisting"
     with sqlite3.connect(c["profile"]) as conn:
         investigation = SecurityLifecycleInvestigationStore(conn)
         assessment = investigation.list_assessments(c["case_id"])[0]
@@ -166,9 +191,9 @@ def test_even_a_replayed_preview_cannot_apply_after_listing_authority_changes(tm
 
 
 @pytest.mark.parametrize("change", ["membership", "new_observation"])
-def test_offered_retirement_rejects_changes_after_approval(tmp_path, monkeypatch, change):
+def test_offered_retirement_rejects_changes_after_approval(tmp_path, change):
     c = setup_workflow(tmp_path, event_available=False, assess=False)
-    assert workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")["accepted"] == 1
+    assert prepare_snapshot(c)["ready"]
     options = TransitionOptions(execute_on=c["ended"])
     preview = c["service"].preview_case(c["case_id"], options=options)
     approved = c["service"].approve_case(c["case_id"], options=options, preview_sha256=preview["preview_sha256"], before_write=lambda: None)
@@ -229,39 +254,13 @@ def test_terminal_suppresses_dual_current_source_and_reverse_restores_exact_inte
     assert c["sources"]() == before
 
 
-def workflow_worker(c, monkeypatch, *, mutation_allowed=True):
-    from contextlib import contextmanager
-    from src.security_lifecycle_automation_worker import LifecycleAutomationWorker
-    from src.service import security_lifecycle_automation_scheduler as scheduler
-    monkeypatch.setattr(scheduler, "_profile_path", lambda: c["profile"])
-    monkeypatch.setattr(scheduler, "_market_path", lambda: c["market"])
-    monkeypatch.setattr(scheduler, "_load_sources", c["sources"])
-    monkeypatch.setattr(scheduler, "_clock", lambda: NOW)
-    @contextmanager
-    def connection():
-        with sqlite3.connect(c["profile"]) as conn:
-            yield conn
-    monkeypatch.setattr(scheduler, "_profile_connection", connection)
-    def evidence(case, **kwargs):
-        return c["checks"].bundle(case, at=kwargs["at"])
-    return LifecycleAutomationWorker(
-        case_loader=scheduler._load_cases,
-        profile_connection=connection, evidence_loader=evidence, source_loader=c["sources"],
-        transition_preview=scheduler._transition_preview, transition_approver=scheduler._transition_approver,
-        transition_mutation_allowed=lambda: mutation_allowed, clock=lambda: NOW, execution_owner_id="integration-worker")
-
-
 @pytest.mark.parametrize("event_available", (True, False))
-@pytest.mark.parametrize("mutation_allowed", (True, False))
-def test_no_timeline_listing_retirement_reaches_decision_proposal_and_preview(tmp_path, monkeypatch, event_available, mutation_allowed):
+def test_no_timeline_listing_retirement_reaches_decision_proposal_and_preview(tmp_path, event_available):
     c = setup_workflow(tmp_path, event_available=event_available, assess=False)
-    worker = workflow_worker(c, monkeypatch, mutation_allowed=mutation_allowed)
-    result = worker.run(limit=1, mode="live")
+    packet = prepare_snapshot(c)
+    assert packet["ready"] and packet["action"] == "terminal_delisting"
     with sqlite3.connect(c["profile"]) as conn:
-        conn.row_factory = sqlite3.Row
-        transitions = [dict(row) for row in conn.execute("SELECT * FROM ticker_identity_transitions")]
-    assert result["failed"] == 0, result
-    assert result["accepted"] == 1, result
+        assert conn.execute("SELECT count(*) FROM ticker_identity_transitions").fetchone() == (0,)
     from src.tools.security_lifecycle_tools import SecurityLifecycleReadService
     detail = SecurityLifecycleReadService(
         market_db_path=str(c["market"]), profile_db_path=str(c["profile"]), source_loader=c["sources"],
@@ -269,15 +268,5 @@ def test_no_timeline_listing_retirement_reaches_decision_proposal_and_preview(tm
     assert detail["current_blockers"] == []
     assert detail["current_assessment"]["outcomes"] == ["listing_ended"]
     assert any(row["action_type"] == "notify" for row in detail["proposals"])
-    if not mutation_allowed:
-        assert transitions == []
-        assert "OLD" in c["sources"]()
-        assert c["service"].preview_case(c["case_id"], options=TransitionOptions(execute_on=c["ended"]))["eligible"]
-        return
-    assert len(transitions) == 1, result
-    transition = transitions[0]
-    assert transition["approval_authority"] == "automation_policy"
-    applied = c["service"].execute_transition(transition["transition_id"], preview_sha256=transition["approved_preview_sha256"],
-        trigger="scheduler", before_write=lambda: None)
-    assert applied["status"] == "applied", applied
-    assert "OLD" not in c["sources"]()
+    assert "OLD" in c["sources"]()
+    assert c["service"].preview_case(c["case_id"], options=TransitionOptions(execute_on=c["ended"]))["eligible"]

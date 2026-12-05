@@ -9,6 +9,7 @@ import sqlite3
 from typing import Callable, Iterable, Iterator, Mapping
 from zoneinfo import ZoneInfo
 
+from src.security_lifecycle_investigation import require_reviewable_case
 from src.security_lifecycle_schema import (
     LifecycleSchemaMismatch,
     verify_profile_connection,
@@ -158,6 +159,7 @@ class TickerIdentityService:
         options: TransitionOptions,
     ) -> dict:
         case = self._read_service.get_case(case_id)
+        require_reviewable_case(case)
         assessment = case.get("current_assessment")
         if not isinstance(assessment, Mapping):
             raise ValueError("accepted_assessment_required")

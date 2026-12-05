@@ -348,7 +348,7 @@ verification dates elsewhere in this catalog.
 | **cost** | No current runtime spend. Historical pricing is not a current product contract. |
 | **auth/config** | None in tracked current configuration. User-owned untracked secret cleanup is a separate action. |
 | **limits** | Not applicable. |
-| **known_quirks** | The old V1 schema listed Tavily. The current investigation-run schema accepts only the manual adapter; manual evidence and browser-based research remain separate capabilities. |
+| **known_quirks** | The old V1 schema listed Tavily. The existing investigation journal can contain manual evidence; there is no manual upload endpoint. Browser-based research is a separate capability. |
 | **best_for** | No current use. Future general search is provider-neutral hosted-adapter work and remains optional/fallback. |
 | **not_good_for** | Any structured fact already available from SEC, IBKR, local news, or another source-specific provider. |
 | **verified_at** | 2026-08-24 retirement. |

@@ -139,19 +139,19 @@ def test_largest_admitted_ticker_timeline_fits_real_kernel_evidence_contract():
 
 
 def test_provider_policy_requests_terminal_only_after_open_position_and_preview_guards():
-    from src.security_lifecycle_decision_policy import evaluate_automation_decision
+    from src.security_lifecycle_provider_authority import evaluate_provider_decision
 
     evidence = tuple(_evidence(row) for row in terminal_records()) + (events(),)
     called = []
     def preview(request):
         called.append(request)
         return {"eligible": True, "block_reasons": [], "transition_kind": request["transition_kind"]}
-    decision = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=evidence, facts=(), current_date="2026-09-05", active_sources=("sa_alpha_picks_former",), transition_preview=preview)
+    decision = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=evidence, current_date="2026-09-05", active_sources=("sa_alpha_picks_former",), transition_preview=preview)
     assert decision.transition_requested is True
     assert decision.outcomes == ("listing_ended",)
     assert called[0]["successor_ticker"] is None
     called.clear()
-    blocked = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=evidence, facts=(), current_date="2026-09-05", active_sources=("portfolio_open",), transition_preview=preview)
+    blocked = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=evidence, current_date="2026-09-05", active_sources=("portfolio_open",), transition_preview=preview)
     assert blocked.transition_requested is False
     assert "portfolio_position_open" in blocked.decision_issues
     assert called == []

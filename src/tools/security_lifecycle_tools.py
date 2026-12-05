@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-from typing import Callable, Iterable, Mapping, cast
+from typing import Callable, Iterable, Mapping
 
 from src.market_data_admin import resolve_market_db_path
 from src.security_lifecycle_disposition import (
@@ -19,6 +19,7 @@ from src.security_lifecycle_disposition import (
 from src.security_lifecycle_investigation import (
     LifecycleStoreUnavailable,
     compose_security_lifecycle,
+    compose_security_lifecycle_audit,
     observation_fingerprint,
     project_automation_blocker,
 )
@@ -30,13 +31,8 @@ from src.security_lifecycle_schema import (
     SOURCE_PRESENCE_STATES,
 )
 from src.security_lifecycle_sec_admission import (
-    SEC_ADMISSION_REASONS,
     SEC_ADMISSION_STATES,
-    SecAdmissionDecision,
-    SecAdmissionReason,
-    SecAdmissionState,
     classify_sec_admission,
-    project_sec_candidate,
 )
 
 
@@ -1040,11 +1036,12 @@ class SecurityLifecycleReadService:
 
         return get_current_review(self, review_id, at=at)
 
-    def _cases(self) -> list[dict]:
+    def _cases(self, *, include_archived=False) -> list[dict]:
         _store_exists(self.market_db_path, "market")
         _store_exists(self.profile_db_path, "profile")
         sources = self.sources_by_ticker()
-        cases = compose_security_lifecycle(
+        compose = compose_security_lifecycle_audit if include_archived else compose_security_lifecycle
+        cases = compose(
             self.market_db_path,
             self.profile_db_path,
         )["cases"]
@@ -1143,7 +1140,7 @@ class SecurityLifecycleReadService:
             raise ValueError("source_presence")
         bounded_limit = min(max(int(limit), 1), 200)
         normalized_ticker = str(ticker or "").strip().upper()
-        all_cases = self._cases()
+        all_cases = self._cases(include_archived=True) if queue_bucket == "history" else self._cases()
         source_missing_count = sum(
             case["source_presence"] == "source_missing" for case in all_cases
         )
@@ -1174,7 +1171,7 @@ class SecurityLifecycleReadService:
             admission = case.get("sec_admission")
             if isinstance(admission, Mapping):
                 candidate_pool.append(case)
-                if admission.get("state") == "screened_out":
+                if admission.get("state") == "screened_out" and queue_bucket != "history":
                     continue
             selected.append(case)
         admission_counts = {state: 0 for state in sorted(SEC_ADMISSION_STATES)}
@@ -1205,61 +1202,17 @@ class SecurityLifecycleReadService:
             "data_integrity": {"source_missing_count": source_missing_count},
         }
 
-    def list_sec_candidates(
-        self,
-        *,
-        admission_state: str | None = None,
-        limit: int = 200,
-    ) -> dict:
-        if admission_state is not None and admission_state not in SEC_ADMISSION_STATES:
-            raise ValueError("admission_state")
-        bounded_limit = min(max(int(limit), 1), 200)
-        candidates = []
-        state_counts = {state: 0 for state in sorted(SEC_ADMISSION_STATES)}
-        for case in self._cases():
-            observation = case.get("observation")
-            admission = case.get("sec_admission")
-            if not isinstance(observation, Mapping) or not isinstance(
-                admission, Mapping
-            ):
-                continue
-            state = str(admission.get("state") or "")
-            reason = str(admission.get("reason") or "")
-            if state not in SEC_ADMISSION_STATES:
-                raise ValueError("sec_admission_state")
-            if reason not in SEC_ADMISSION_REASONS:
-                raise ValueError("sec_admission_reason")
-            decision = SecAdmissionDecision(
-                cast(SecAdmissionState, state),
-                cast(SecAdmissionReason, reason),
-            )
-            state_counts[state] += 1
-            if admission_state is not None and state != admission_state:
-                continue
-            candidates.append(
-                project_sec_candidate(
-                    case_id=str(case["case_id"]),
-                    observation=observation,
-                    decision=decision,
-                )
-            )
-        return {
-            "candidates": candidates[:bounded_limit],
-            "count": len(candidates),
-            "state_counts": state_counts,
-        }
-
-    def get_case(self, case_id: str) -> dict:
-        for case in self._cases():
+    def get_case(self, case_id: str, *, include_archived=False) -> dict:
+        for case in (self._cases(include_archived=True) if include_archived else self._cases()):
             if case["case_id"] == case_id:
                 return {**case, **_case_summary(case)}
         raise KeyError("case_not_found")
 
     def get_case_detail(self, case_id: str) -> dict[str, object]:
-        return project_security_lifecycle_case_detail(self.get_case(case_id))
+        return project_security_lifecycle_case_detail(self.get_case(case_id, include_archived=True))
 
     def get_case_audit(self, case_id: str) -> dict[str, object]:
-        return project_security_lifecycle_case_audit(self.get_case(case_id))
+        return project_security_lifecycle_case_audit(self.get_case(case_id, include_archived=True))
 
 
 def _typed_unavailable(exc: LifecycleStoreUnavailable) -> dict:

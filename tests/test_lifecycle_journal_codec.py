@@ -93,8 +93,6 @@ def test_nonfinite_numbers_are_rejected_before_journaling(number, nested, operat
     ("lifecycle_investigation.adoption", {"digest_json"}),
     ("lifecycle_investigation.agent", {"digest_json"}),
     ("lifecycle_investigation.target", {"digest_json"}),
-    ("lifecycle_investigation.migration", {"digest_json"}),
-    ("lifecycle_investigation.disposal", {"canonical_json", "digest_json"}),
     ("lifecycle_investigation.review", {"canonical_json"}),
     ("ticker_identity_history", {"digest_json"}),
 ])

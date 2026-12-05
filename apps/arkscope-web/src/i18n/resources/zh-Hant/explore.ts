@@ -429,6 +429,7 @@ const explore = {
     },
     dispositionReasons: {
       awaitingInitialAutomation: "等待首次自動查核",
+      archivedFiling: "舊申報紀錄，不會再安排查核",
       automationRunning: "自動查核進行中",
       waitingEffectiveDate: "等待生效日",
       waitingMarketConfirmation: "等待最新市場資料確認",
@@ -494,16 +495,8 @@ const explore = {
       structuredPrefix: "結構化資訊：",
       structuredSeparator: " · ",
     },
-    automationControl: {
-      title: "自動查核",
-      runCase: "執行此案件",
-      incident: "自動查核需要處理",
-      running: "執行中的自動查核：{{count}}",
-    },
     actions: {
       refresh: "重新整理案件",
-      addText: "加入文字證據",
-      addUrl: "加入網址證據",
       saveAssessment: "儲存判定草稿",
       acceptAssessment: "接受判定",
       acknowledge: "記錄為證據不足",
@@ -552,11 +545,8 @@ const explore = {
       transition: "標的追蹤轉移",
       automation: "自動化判定",
       auditDetails: "稽核細節",
-      manualSupplement: "補充證據",
     },
     fields: {
-      manualText: "手動文字證據",
-      manualUrl: "手動證據網址",
       conclusion: "判定結論",
       impact: "投資影響",
       relevance: "判定相關性",

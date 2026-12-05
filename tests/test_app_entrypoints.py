@@ -116,8 +116,7 @@ def test_signals_reach_native_host_through_exec(tmp_path, child_env):
             child.communicate()
 
 
-@pytest.mark.parametrize("module", ["src.prices_runtime", "src.news_normalized.ibkr_cli",
-                                    "src.lifecycle_investigation"])
+@pytest.mark.parametrize("module", ["src.prices_runtime", "src.news_normalized.ibkr_cli"])
 def test_current_worker_help_with_selected_interpreter(module, tmp_path, child_env):
     code = f"""
 import runpy, sys, sqlite3
@@ -133,6 +132,18 @@ runpy.run_module({module!r}, run_name='__main__')
     assert child.returncode == 0, child.stderr.decode()
     assert child.stdout.startswith(f"engine={sqlite3.sqlite_version}\n".encode())
     assert b"usage:" in child.stdout
+
+
+def test_retired_investigation_installer_is_not_executable(tmp_path, child_env):
+    package = "src.lifecycle_investigation"
+    child = subprocess.run(
+        [sys.executable, "-B", "-m", package, "--help"], cwd=tmp_path,
+        env=dict(child_env, PYTHONPATH=str(ROOT)), capture_output=True, text=True, timeout=30,
+    )
+    assert child.returncode != 0
+    assert f"No module named {package}.__main__" in child.stderr
+    assert "cannot be directly executed" in child.stderr
+    assert not child.stdout
 
 
 def test_oauth_child_environments_keep_loader_injection_out(monkeypatch, tmp_path):

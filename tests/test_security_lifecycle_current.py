@@ -51,21 +51,20 @@ def test_current_reviews_account_for_unpersisted_missing_and_recovered_cases(tmp
     assert result["version"] == 1
     assert result["source_context"] == "available"
     assert result["coverage"] == {"tracked": 6, "confirmed_active": 2, "unconfirmed": 4}
-    assert result["counts"] == {"attention": 3, "history": 1}
-    assert result["page"] == {"offset": 0, "limit": 50, "total": 3}
+    assert result["counts"] == {"attention": 1, "history": 3}
+    assert result["page"] == {"offset": 0, "limit": 50, "total": 1}
     by_ticker = {row["ticker"]: row for row in result["items"]}
-    assert set(by_ticker) == {"NEW", "GONE", "OLD"}
-    assert by_ticker["GONE"]["case_ids"] == [missing]
-    assert by_ticker["GONE"]["reason"] == "source_missing"
-    assert by_ticker["GONE"]["next_action"]["kind"] == "recheck"
+    assert set(by_ticker) == {"OLD"}
     assert by_ticker["OLD"]["finding"] == "old_listing_inactive"
     assert by_ticker["OLD"]["next_action"]["kind"] == "recheck"  # No persisted assessment yet.
     assert by_ticker["OLD"]["collection"] == {"state": "tracking", "sources": ["manual_lists"]}
-    assert by_ticker["NEW"]["issuer_name"] == "Synthetic issuer"
     history = service.list_current_reviews(at=later, view="history")
-    assert [row["ticker"] for row in history["items"]] == ["RECOVER"]
-    assert history["items"][0]["finding"] == "active"
-    assert history["items"][0]["next_action"]["kind"] == "none"
+    archived = {row["ticker"]: row for row in history["items"]}
+    assert set(archived) == {"NEW", "GONE", "RECOVER"}
+    assert archived["GONE"]["case_ids"] == [missing] and archived["GONE"]["reason"] == "source_missing"
+    assert archived["NEW"]["issuer_name"] == "Synthetic issuer"
+    assert archived["RECOVER"]["finding"] == "active"
+    assert all(row["next_action"]["kind"] == "none" and row["next_check_at"] is None for row in archived.values())
 
 
 def test_current_review_and_list_share_one_closed_projection(tmp_path):
@@ -135,7 +134,7 @@ def test_changed_observation_does_not_offer_an_old_assessment_as_current(tmp_pat
 
 def test_current_sources_unknown_is_not_an_empty_healthy_universe(tmp_path):
     market, profile = stores(tmp_path)
-    sec(market, "OLD", "old")
+    ProviderCheckStore(profile).record(ticker="OLD", at=NOW, evidence=(), diagnostics={})
     result = reader(market, profile, lambda: None).list_current_reviews(at=NOW)
     assert result["source_context"] == "unavailable"
     assert result["coverage"] == {"tracked": None, "confirmed_active": None, "unconfirmed": None}
@@ -169,7 +168,7 @@ def test_current_review_read_creates_no_files_or_writes_and_never_reads_keys(tmp
         conn.set_authorizer(authorizer)
         return conn
     monkeypatch.setattr(sqlite3, "connect", readonly)
-    row = reader(market, profile, lambda: {"OLD": ("manual_lists",)}).list_current_reviews(at=NOW)["items"][0]
+    row = reader(market, profile, lambda: {"OLD": ("manual_lists",)}).list_current_reviews(at=NOW, view="history")["items"][0]
     assert row["next_check_at"] is None
     assert before == {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (market, profile)}
 
@@ -177,7 +176,7 @@ def test_current_review_read_creates_no_files_or_writes_and_never_reads_keys(tmp
 def test_current_review_filters_paginate_without_hiding_population_counts(tmp_path):
     market, profile = stores(tmp_path)
     for ticker in ("AAA", "BBB", "CCC"):
-        sec(market, ticker, ticker)
+        ProviderCheckStore(profile).record(ticker=ticker, at=NOW, evidence=(), diagnostics={})
     service = reader(market, profile, lambda: {})
     result = service.list_current_reviews(at=NOW, limit=1, offset=1)
     assert result["counts"] == {"attention": 3, "history": 0}
@@ -355,9 +354,9 @@ def test_current_action_keeps_the_receipt_kind_for_an_honest_resume_prompt(tmp_p
 def test_current_case_deep_link_resolves_history_outside_the_visible_page(tmp_path):
     from src.security_lifecycle_investigation import case_id_for
     market, profile = stores(tmp_path)
-    for i in range(55):
-        sec(market, f"A{i}", f"filing-{i}")
     checks = ProviderCheckStore(profile)
+    for i in range(55):
+        checks.record(ticker=f"A{i}", at=NOW, evidence=(), diagnostics={})
     checks.record(ticker="RECOVER", at=NOW, evidence=(), diagnostics={})
     later = "2026-09-05T01:01:00Z"
     checks.record(ticker="RECOVER", at=later, evidence=(active("RECOVER", at=later),), diagnostics={})
@@ -372,14 +371,21 @@ def test_current_case_deep_link_resolves_history_outside_the_visible_page(tmp_pa
     assert service.list_current_reviews(at=later, case_id="not-present")["items"] == []
 
 
-def test_sec_only_review_retains_the_actual_observation_time(tmp_path):
+def test_old_filing_is_readable_history_without_recheck_or_pending_action(tmp_path):
     market, profile = stores(tmp_path)
-    sec(market, "OLD", "old")
-    result = reader(market, profile, lambda: {}).list_current_reviews(at=NOW)
-    assert result["items"][0]["observed_at"] == NOW
-    assert result["items"][0]["source_notices"] == [{"form": "8-K", "filed_on": "2026-09-04", "text": "Listing notice.",
+    persist(profile, sec(market, "OLD", "old"))
+    service = reader(market, profile, lambda: {"OLD": ("manual_lists",)})
+    assert service.list_current_reviews(at=NOW)["items"] == []
+    [row] = service.list_current_reviews(at=NOW, view="history")["items"]
+    assert row["observed_at"] == NOW
+    assert row["source_notices"] == [{"form": "8-K", "filed_on": "2026-09-04", "text": "Listing notice.",
         "url": "https://www.sec.gov/Archives/fixture/filing.htm"}]
-    assert result["items"][0]["next_action"]["kind"] == "recheck"
+    assert row["next_action"]["kind"] == "none" and row["next_check_at"] is None
+    assert service.get_current_review(row["review_id"], at=NOW)["item"] == row
+    case = service.get_case_detail(row["case_ids"][0])
+    assert (case["queue_bucket"], case["disposition_reason"], case["next_check_at"]) == ("history", "archived_filing", None)
+    assert service.list_cases(queue_bucket="attention")["count"] == 0
+    assert service.list_cases(queue_bucket="history")["count"] == 1
 
 
 def current_contract_fixture(tmp_path):
@@ -435,8 +441,7 @@ def test_current_closed_vocabulary_is_enforced_before_api_or_research(tmp_path, 
     else:
         original = module._action
         def invalid(*args, **kwargs):
-            result, case, assessment = original(*args, **kwargs)
-            return {**result, "state": "unreviewed_state"}, case, assessment
+            return {**original(*args, **kwargs), "state": "unreviewed_state"}
         monkeypatch.setattr(module, "_action", invalid)
     with pytest.raises(LifecyclePopulationUnavailable, match="current_vocabulary_invalid"):
         current(c)

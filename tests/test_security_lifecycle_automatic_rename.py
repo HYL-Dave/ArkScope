@@ -8,12 +8,12 @@ import pytest
 
 from src.portfolio_state import PortfolioStore
 from src.profile_state import ProfileStateStore
-from src.security_lifecycle_decision_policy import evaluate_automation_decision
+from src.security_lifecycle_provider_authority import evaluate_provider_decision
 from src.security_lifecycle_investigation import observation_fingerprint
 from src.security_lifecycle_listing_evidence import _evidence
 from src.security_lifecycle_provider_authority import provider_transition_guard
 from tests.test_security_lifecycle_provider_authority import FIGI, NOW, events, record, terminal_records
-from tests.test_security_lifecycle_terminal_workflow import setup_workflow, workflow_worker
+from tests.test_security_lifecycle_terminal_workflow import confirm_snapshot, prepare_snapshot, setup_workflow
 from tests.test_security_lifecycle_tracking_policy import assessment_rows, transition_rows
 
 
@@ -41,8 +41,8 @@ def evaluate(material, sources=("manual_lists",)):
         calls.append(request)
         return {"eligible": True, "block_reasons": [], "transition_kind": request["transition_kind"]}
 
-    decision = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"},
-        evidence=material, facts=(), current_date=date(2026, 9, 5), active_sources=sources, transition_preview=preview)
+    decision = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"},
+        evidence=material, current_date=date(2026, 9, 5), active_sources=sources, transition_preview=preview)
     return decision, calls
 
 
@@ -56,7 +56,7 @@ def test_exact_current_rename_requests_the_existing_transition_with_event_date()
 
 
 @pytest.mark.parametrize("former_removed", (False, True))
-def test_automatic_rename_moves_collection_without_resurrecting_removed_former(tmp_path, monkeypatch, former_removed):
+def test_confirmed_rename_moves_collection_without_resurrecting_removed_former(tmp_path, former_removed):
     c = rename_workflow(tmp_path)
     if former_removed:
         c["tracking"].remove(c["tracking"].list_memberships()[0]["membership_id"], at=NOW)
@@ -64,13 +64,12 @@ def test_automatic_rename_moves_collection_without_resurrecting_removed_former(t
         sa_before = tuple(conn.iterdump())
     with sqlite3.connect(c["profile"]) as conn:
         removal_before = conn.execute("SELECT * FROM sa_tracking_events WHERE action='remove'").fetchall()
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
+    packet = prepare_snapshot(c)
+    assert packet["action"] == "symbol_continuation" and transition_rows(c) == []
+    applied = confirm_snapshot(c, packet)
     transition = transition_rows(c)[0]
     assert transition["kind"] == "symbol_continuation"
-    assert transition["approval_authority"] == "automation_policy"
-    applied = c["service"].execute_transition(transition["transition_id"],
-        preview_sha256=transition["approved_preview_sha256"], trigger="scheduler", before_write=lambda: None)
+    assert transition["approval_authority"] == "attended_user"
     assert applied["status"] == "applied", applied
     assert c["sources"]() == {"LIVE": ("manual_lists",),
         "NEW": ("manual_lists",) if former_removed else ("manual_lists", "sa_alpha_picks_former")}
@@ -83,23 +82,21 @@ def test_automatic_rename_moves_collection_without_resurrecting_removed_former(t
     with sqlite3.connect(c["profile"]) as conn:
         assert conn.execute("SELECT * FROM sa_tracking_events WHERE action='remove'").fetchall() == removal_before
         assert conn.execute("SELECT source_ticker,successor_ticker FROM ticker_identity_links").fetchall() == [("OLD", "NEW")]
-    repeated = c["service"].execute_transition(transition["transition_id"],
-        preview_sha256=transition["approved_preview_sha256"], trigger="scheduler", before_write=lambda: None)
+    repeated = confirm_snapshot(c, packet)
     assert repeated["status"] == "already_applied"
 
 
-def test_check_only_does_not_approve_or_apply_an_automatic_rename(tmp_path, monkeypatch):
+def test_preview_does_not_approve_or_apply_a_rename(tmp_path):
     c = rename_workflow(tmp_path)
-    result = workflow_worker(c, monkeypatch, mutation_allowed=False).run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
+    assert prepare_snapshot(c)["ready"]
     assert assessment_rows(c)[0]["outcomes"] == ["symbol_changed"]
     assert transition_rows(c) == []
     assert "OLD" in c["sources"]()
     assert "NEW" not in c["sources"]()
 
 
-def test_v6_review_is_reassessed_once_without_rewriting_its_receipt(tmp_path, monkeypatch):
-    from src import security_lifecycle_automation_worker as worker_module
+def test_legacy_rename_receipt_survives_a_new_manual_preview(tmp_path, monkeypatch):
+    from src.lifecycle_investigation import provider_review
     from src import security_lifecycle_decision_policy as policy
     from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore
 
@@ -107,34 +104,31 @@ def test_v6_review_is_reassessed_once_without_rewriting_its_receipt(tmp_path, mo
     previous_decision = replace(evaluate(c["material"])[0], decision_tier="review_suggested",
         action_readiness="not_applicable", transition_requested=False, rule_version="2")
     with monkeypatch.context() as previous:
-        previous.setattr(worker_module, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
+        previous.setattr(provider_review, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
         previous.setattr(policy, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
         previous.setattr(policy, "RULE_VERSIONS", {**policy.RULE_VERSIONS, "lifecycle.provider_listing_status": "2"})
-        previous.setattr(worker_module, "evaluate_automation_decision", lambda **kwargs: previous_decision)
-        assert workflow_worker(c, previous).run(limit=1, mode="live")["drafted"] == 1
+        previous.setattr(provider_review, "evaluate_provider_decision", lambda **kwargs: previous_decision)
+        assert prepare_snapshot(c)["action"] == "symbol_continuation"
     with sqlite3.connect(c["profile"]) as conn:
         old_run = SecurityLifecycleInvestigationStore(conn).list_automation_runs(c["case_id"])[0]
-    worker = workflow_worker(c, monkeypatch)
-    assert worker.run(limit=1, mode="live")["accepted"] == 1
-    assert worker.run(limit=1, mode="live")["skipped_current"] == 1
+    new = prepare_snapshot(c)
+    assert new["ready"] and prepare_snapshot(c)["packet_sha256"] == new["packet_sha256"]
     with sqlite3.connect(c["profile"]) as conn:
         store = SecurityLifecycleInvestigationStore(conn)
         assert store.get_automation_run(old_run["run_id"]) == old_run
         assert {row["policy_version"] for row in store.list_automation_runs(c["case_id"])} == {
             "trusted-lifecycle-automation-v6", "trusted-lifecycle-automation-v7"}
-    assert len(transition_rows(c)) == 1
+    assert transition_rows(c) == []
 
 
-def test_automatic_rename_uses_existing_reversal_without_erasing_a_tombstone(tmp_path, monkeypatch):
+def test_human_confirmed_rename_can_be_reversed_without_erasing_a_tombstone(tmp_path):
     from src.ticker_identity_transition import TickerIdentityTransitionStore
 
     c = rename_workflow(tmp_path)
     c["tracking"].remove(c["tracking"].list_memberships()[0]["membership_id"], at=NOW)
     before = c["sources"]()
-    assert workflow_worker(c, monkeypatch).run(limit=1, mode="live")["accepted"] == 1
+    assert confirm_snapshot(c, prepare_snapshot(c))["status"] == "applied"
     transition = transition_rows(c)[0]
-    assert c["service"].execute_transition(transition["transition_id"],
-        preview_sha256=transition["approved_preview_sha256"], trigger="scheduler", before_write=lambda: None)["status"] == "applied"
     with sqlite3.connect(c["profile"]) as conn:
         store = TickerIdentityTransitionStore(conn, clock=lambda: NOW)
         assert store.reverse_readiness(transition["transition_id"])["reversible"]
@@ -206,11 +200,15 @@ def test_historical_rename_guard_distinguishes_human_and_automatic_authority(tmp
 
 
 @pytest.mark.parametrize("change", ["elapsed", "active_otc", "identity", "portfolio"])
-def test_approved_rename_is_rechecked_before_writing(tmp_path, monkeypatch, change):
+def test_approved_rename_is_rechecked_before_writing(tmp_path, change):
+    from src.ticker_identity_transition import TransitionOptions
+
     c = rename_workflow(tmp_path)
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
-    transition = transition_rows(c)[0]
+    assert prepare_snapshot(c)["action"] == "symbol_continuation"
+    options = TransitionOptions(execute_on="2026-06-22")
+    preview = c["service"].preview_case(c["case_id"], options=options)
+    transition = c["service"].approve_case(c["case_id"], options=options,
+        preview_sha256=preview["preview_sha256"], before_write=lambda: None)
     if change == "elapsed":
         c["now"][0] = "2026-09-10T01:00:00Z"
     elif change == "portfolio":

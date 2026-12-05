@@ -462,11 +462,9 @@ enumerate those consumers and prove the actual current routes still dispatch.
 Inventory legacy-owned tables, indexes, triggers, settings and row references
 from schema definitions and a separately authorized actual-store manifest. Never
 infer the current production count from historical documents or a 36-row fixture.
-Unused SEC intake and unreachable supporting structures are removed, not merely
-hidden from the queue. Reuse the existing digest-bound preview, WAL backup and
-resumable profile/market-stage primitives in
-`src/lifecycle_investigation/disposal.py`; that tool currently deletes eligible
-rows, not the obsolete schemas, so it is a foundation rather than completed cleanup.
+The former intake and disposal commands are retired. Retiring the background
+scanner changes no stored data or schema. Any future current-store operation
+would need its own scope, verifiable backup, preview and authorization.
 
 Preserve human decisions, treatment/reversal receipts, citations and their required
 evidence, moving them to a current readable representation before removing any old

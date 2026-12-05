@@ -13,7 +13,7 @@ from src.security_lifecycle_provider_authority import classify_provider_listing,
 from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore, observation_fingerprint
 from src.ticker_identity_transition import TransitionOptions
 from tests.test_security_lifecycle_provider_authority import NOW, FIGI, events, record, terminal_records
-from tests.test_security_lifecycle_terminal_workflow import setup_workflow, workflow_worker
+from tests.test_security_lifecycle_terminal_workflow import confirm_snapshot, prepare_snapshot, setup_workflow
 
 
 @pytest.fixture(autouse=True)
@@ -56,11 +56,10 @@ def transition_rows(c):
 
 
 @pytest.mark.parametrize("ended", ["2024-01-05", "2023-05-16"])
-def test_historical_no_timeline_retirement_requires_attended_approval(tmp_path, monkeypatch, ended):
+def test_historical_no_timeline_retirement_requires_attended_approval(tmp_path, ended):
     c = setup_workflow(tmp_path, ended=ended, event_available=False, assess=False)
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["drafted"] == 1, result
-    assert result["accepted"] == 0
+    packet = prepare_snapshot(c)
+    assert packet["ready"] and packet["action"] == "terminal_delisting"
     assert transition_rows(c) == []
     assessment = assessment_rows(c)[0]
     assert assessment["outcomes"] == ["listing_ended"]
@@ -83,7 +82,7 @@ def test_historical_no_timeline_retirement_requires_attended_approval(tmp_path, 
     assert "OLD" not in c["sources"]()
 
 
-def test_candidate_timeline_survives_old_listing_retirement_without_alias(tmp_path, monkeypatch):
+def test_candidate_timeline_survives_old_listing_retirement_without_alias(tmp_path):
     c = setup_workflow(tmp_path, event_available=False, assess=False)
     c["checks"].record(ticker="OLD", at=NOW, evidence=(*c["material"], parsed_candidate()), diagnostics={})
     before = c["checks"].latest()["OLD"]
@@ -94,12 +93,9 @@ def test_candidate_timeline_survives_old_listing_retirement_without_alias(tmp_pa
     assert decision.successor_ticker is None
     assert decision.listing_end_date == "2025-01-15"
     assert decision.continuation_effective_date is None
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
-    transition = transition_rows(c)[0]
-    assert transition["kind"] == "terminal_delisting"
-    result = c["service"].execute_transition(transition["transition_id"], preview_sha256=transition["approved_preview_sha256"],
-                                           trigger="scheduler", before_write=lambda: None)
+    packet = prepare_snapshot(c)
+    assert packet["action"] == "terminal_delisting" and transition_rows(c) == []
+    result = confirm_snapshot(c, packet)
     assert result["status"] == "applied"
     assert "OLD" not in c["sources"]()
     assert "NEW" not in c["sources"]()
@@ -122,33 +118,34 @@ def test_multiple_timelines_are_not_reported_as_unavailable():
 
 
 @pytest.mark.parametrize("missing", range(6))
-def test_timeline_failure_never_excuses_missing_required_listing_material(tmp_path, monkeypatch, missing):
+def test_timeline_failure_never_excuses_missing_required_listing_material(tmp_path, missing):
     c = setup_workflow(tmp_path, event_available=False, assess=False)
     rows = c["material"]
     c["checks"].record(ticker="OLD", at=NOW, evidence=rows[:missing] + rows[missing + 1:], diagnostics={}, blockers=("massive_timeline_not_found",))
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["blocked"] == 1, result
+    with pytest.raises(ValueError, match="provider_review_ineligible"):
+        prepare_snapshot(c)
     assert transition_rows(c) == []
     assert "OLD" in c["sources"]()
 
 
 @pytest.mark.parametrize("code", ["massive_rate_limited", "massive_credential_missing", "eodhd_access_denied", "nasdaq_unavailable", "unclassified_failure"])
-def test_unattributed_provider_failure_still_blocks_complete_material(tmp_path, monkeypatch, code):
+def test_unattributed_provider_failure_still_blocks_complete_material(tmp_path, code):
     c = setup_workflow(tmp_path, event_available=False, assess=False)
     c["checks"].record(ticker="OLD", at=NOW, evidence=c["material"], diagnostics={}, blockers=(code,))
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["blocked"] == 1, result
+    with pytest.raises(ValueError, match="provider_review_ineligible"):
+        prepare_snapshot(c)
     assert transition_rows(c) == []
     assert "OLD" in c["sources"]()
 
 
 @pytest.mark.parametrize("code", ["massive_timeline_not_found", "massive_timeline_rate_limited", "massive_successor_rate_limited"])
-def test_scoped_continuation_failure_is_retained_without_vetoing_listing_retirement(tmp_path, monkeypatch, code):
+def test_scoped_continuation_failure_is_retained_without_vetoing_listing_retirement(tmp_path, code):
     c = setup_workflow(tmp_path, event_available=False, assess=False)
     timeline = (events((("OLD", "NEW", "2026-06-22"),)),) if code.startswith("massive_successor_") else ()
     c["checks"].record(ticker="OLD", at=NOW, evidence=(*c["material"], *timeline), diagnostics={}, blockers=(code,))
-    result = workflow_worker(c, monkeypatch).run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
+    packet = prepare_snapshot(c)
+    assert packet["action"] == "terminal_delisting" and transition_rows(c) == []
+    assert confirm_snapshot(c, packet)["status"] == "applied"
     assert c["checks"].latest()["OLD"]["blockers"] == [code]
     assert len(transition_rows(c)) == 1
 
@@ -178,7 +175,7 @@ def test_human_acceptance_cannot_bypass_real_listing_vetoes(tmp_path, change):
 
 
 def test_confirmed_continuation_keeps_listing_and_event_dates_distinct():
-    from src.security_lifecycle_decision_policy import evaluate_automation_decision
+    from src.security_lifecycle_provider_authority import evaluate_provider_decision
     material = tuple(_evidence(row) for row in (*terminal_records(), record("massive_reference", "active", ticker="NEW", figi=FIGI)))
     material += (events((("OLD", "NEW", "2026-06-22"),)),)
     result = classify(material)
@@ -186,7 +183,7 @@ def test_confirmed_continuation_keeps_listing_and_event_dates_distinct():
     assert result.continuation_effective_date == "2026-06-22"
     assert result.successor_ticker == "NEW"
     assert result.candidate_tickers == ()
-    decision = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=material, facts=(),
+    decision = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"}, evidence=material,
         current_date="2026-09-05", active_sources=("manual_lists",),
         transition_preview=lambda request: {"eligible": True, "block_reasons": [], "transition_kind": request["transition_kind"]})
     assert decision.decision_tier == "verified_automatic"
@@ -217,9 +214,8 @@ def test_unknown_transition_kind_cannot_pass_the_provider_guard(tmp_path):
             transition_kind="acquisition_pending", successor_ticker=None, effective_date=c["ended"], at=NOW, human_accepted=True) == ("provider_transition_kind_invalid",)
 
 
-def test_new_policy_reenters_old_blocked_snapshot_once_without_rewriting_it(tmp_path, monkeypatch):
+def test_attended_preview_keeps_the_old_blocked_snapshot_and_receipt(tmp_path):
     from src.security_lifecycle_fact_kernel import AutomationBlocker, SecurityLifecycleFactKernel
-    from src.security_lifecycle_automation_worker import AUTOMATION_EXECUTION_REVISION
     from tests.test_security_lifecycle_provider_snapshot import _FIXTURE, insert_snapshot, legacy_row
     c = setup_workflow(tmp_path, event_available=False, assess=False)
     frozen = legacy_row(next(row for row in _FIXTURE["checks"] if row["name"] == "missing_timeline_with_transport_blocker"))
@@ -233,16 +229,15 @@ def test_new_policy_reenters_old_blocked_snapshot_once_without_rewriting_it(tmp_
         investigation = SecurityLifecycleInvestigationStore(conn)
         kernel = SecurityLifecycleFactKernel(investigation)
         claim = kernel.reserve_run(case_id=c["case_id"], observation_fingerprint_sha256=fingerprint,
-            policy_version="trusted-lifecycle-automation-v5", mode="live", execution_revision=AUTOMATION_EXECUTION_REVISION,
+            policy_version="trusted-lifecycle-automation-v5", mode="live", execution_revision="trusted-lifecycle-execution-r1",
             execution_owner_id="old-worker", query_context={}, diagnostics={}, at=NOW)
         kernel.complete_run(run_id=claim.run_id, evidence=old_snapshot["evidence"], facts=(),
             blockers=(AutomationBlocker("listing_status_unresolved", False, {"reasons": ["successor_check_unavailable"]}),),
             decision_tier=None, action_readiness=None, retry_at=None, diagnostics={}, at=NOW)
         old_run = investigation.get_automation_run(claim.run_id)
-    worker = workflow_worker(c, monkeypatch)
-    result = worker.run(limit=1, mode="live")
-    assert result["accepted"] == 1, result
-    assert worker.run(limit=1, mode="live")["skipped_current"] == 1
+    packet = prepare_snapshot(c)
+    assert packet["ready"] and prepare_snapshot(c)["packet_sha256"] == packet["packet_sha256"]
+    assert transition_rows(c) == []
     with sqlite3.connect(c["profile"]) as conn:
         investigation = SecurityLifecycleInvestigationStore(conn)
         runs = investigation.list_automation_runs(c["case_id"])
@@ -255,34 +250,29 @@ def test_new_policy_reenters_old_blocked_snapshot_once_without_rewriting_it(tmp_
 
 
 def test_policy_change_does_not_replay_an_applied_retirement(tmp_path, monkeypatch):
-    from src import security_lifecycle_automation_worker as worker_module
+    from src.lifecycle_investigation import provider_review
     from src import security_lifecycle_decision_policy as policy
     c = setup_workflow(tmp_path, assess=False)
     with monkeypatch.context() as previous:
-        previous.setattr(worker_module, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v5")
+        previous.setattr(provider_review, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v5")
         previous.setattr(policy, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v5")
         previous.setattr(policy, "RULE_VERSIONS", {**policy.RULE_VERSIONS, "lifecycle.provider_listing_status": "1"})
-        assert workflow_worker(c, previous).run(limit=1, mode="live")["accepted"] == 1
-        transition = transition_rows(c)[0]
-        assert c["service"].execute_transition(transition["transition_id"], preview_sha256=transition["approved_preview_sha256"],
-            trigger="scheduler", before_write=lambda: None)["status"] == "applied"
+        assert confirm_snapshot(c, prepare_snapshot(c))["status"] == "applied"
     before = transition_rows(c)
     with sqlite3.connect(c["profile"]) as conn:
         receipts = conn.execute("SELECT * FROM sa_tracking_events").fetchall()
     assert "OLD" not in c["sources"]()
-    worker = workflow_worker(c, monkeypatch)
-    result = worker.run(limit=1, mode="live")
-    assert result["failed"] == 0, result
+    with pytest.raises(ValueError, match="target_not_tracked"):
+        prepare_snapshot(c)
     assert transition_rows(c) == before
-    assert worker.run(limit=1, mode="live")["skipped_current"] == 1
     with sqlite3.connect(c["profile"]) as conn:
         assert conn.execute("SELECT * FROM sa_tracking_events").fetchall() == receipts
 
 
 def test_untracked_old_listing_is_reported_without_requesting_a_new_mutation():
-    from src.security_lifecycle_decision_policy import evaluate_automation_decision
-    result = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"},
-        evidence=tuple(_evidence(row) for row in terminal_records()), facts=(), current_date="2026-09-05", active_sources=(),
+    from src.security_lifecycle_provider_authority import evaluate_provider_decision
+    result = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"},
+        evidence=tuple(_evidence(row) for row in terminal_records()), current_date="2026-09-05", active_sources=(),
         transition_preview=lambda request: pytest.fail("no_tracking_effect_to_preview"))
     assert result.outcomes == ("listing_ended",)
     assert result.action_readiness == "not_applicable"
@@ -290,9 +280,9 @@ def test_untracked_old_listing_is_reported_without_requesting_a_new_mutation():
 
 
 def test_iterable_sources_do_not_lose_the_open_position_veto():
-    from src.security_lifecycle_decision_policy import evaluate_automation_decision
-    result = evaluate_automation_decision(case={"source": "listing_authority", "ticker": "OLD"},
-        evidence=tuple(_evidence(row) for row in terminal_records()), facts=(), current_date="2026-09-05",
+    from src.security_lifecycle_provider_authority import evaluate_provider_decision
+    result = evaluate_provider_decision(case={"source": "listing_authority", "ticker": "OLD"},
+        evidence=tuple(_evidence(row) for row in terminal_records()), current_date="2026-09-05",
         active_sources=iter(("manual_lists", "portfolio_open")),
         transition_preview=lambda request: pytest.fail("open_position_was_lost"))
     assert "portfolio_position_open" in result.decision_issues

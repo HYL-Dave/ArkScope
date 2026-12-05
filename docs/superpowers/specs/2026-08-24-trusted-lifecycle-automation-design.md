@@ -1,8 +1,9 @@
 # Trusted Security Lifecycle Automation Design
 
-**Status:** Reviewed design authority. Implementation proceeds only through a
-reviewed RED-first plan. Provider calls and live migration remain separately
-authorized operations.
+**Status:** Historical design for interpreting stored evidence and decisions.
+The background scanner and filing-based decisions are retired. For current
+market checks, operator approval and tracking history see the
+[project priority map](../../design/PROJECT_PRIORITY_MAP.md).
 
 **Date:** 2026-08-24
 

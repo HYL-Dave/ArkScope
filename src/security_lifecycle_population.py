@@ -7,7 +7,7 @@ case DTO. Reading it never approves actions, deletes history, or contacts source
 from __future__ import annotations
 
 from contextlib import ExitStack
-from datetime import date, timedelta
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -159,6 +159,8 @@ def _review(case, provider, *, today):
         "action_state": "none", "transition_ids": [], "collection_state": "not_observed",
         "listing_basis": "observation",
     }
+    if case["source"] == "sec_edgar":
+        result.update(bucket="history", historical=True, reason="archived_filing")
     if case["source"] != "listing_authority" or provider is None:
         if case["source_presence"] == "source_missing":
             result["reason"] = "source_missing"
@@ -186,7 +188,7 @@ def _review(case, provider, *, today):
     return result
 
 
-def _listing_identity(evidence, ticker, *, filing_date=None):
+def _listing_identity(evidence, ticker):
     identities = set()
     try:
         for raw in evidence:
@@ -202,82 +204,13 @@ def _listing_identity(evidence, ticker, *, filing_date=None):
                     or row["source_family"] != "listing_authority" or locator.get("snapshot_complete") is not True
                     or any(not isinstance(value, str) or not value.strip() for value in fields)):
                 return None
-            if filing_date is not None:
-                # A current ticker lookup cannot identify an arbitrary old filing.
-                # Only contemporaneous, observation-bound listing evidence joins it.
-                as_of = date.fromisoformat(locator["source_as_of"])
-                if not filing_date <= as_of <= filing_date + timedelta(days=3):
-                    return None
             identities.add((ticker, *fields))
     except (ValueError, KeyError, TypeError):
         return None
     return next(iter(identities)) if len(identities) == 1 else None
 
 
-def _matching_run(case, tables):
-    observation = case["observation"]
-    if not observation:
-        return None
-    runs = [row for row in tables[_PREFIX + "automation_runs"] if row["case_id"] == case["case_id"]
-            and row["observation_fingerprint_sha256"] == observation_fingerprint(observation)]
-    if not runs:
-        return None
-    return max(runs, key=lambda row: (row["created_at"], row["_ordinal"]))
-
-
-def _bound_sec_identity(case, tables):
-    observation = case["observation"]
-    run = _matching_run(case, tables)
-    if not observation or not observation.get("cik") or run is None or run["status"] != "succeeded":
-        return None
-    evidence = {row["evidence_id"]: row for row in tables[_PREFIX + "evidence"]
-                if row["case_id"] == case["case_id"] and row["automation_run_id"] == run["run_id"]}
-    regulator_facts = {}
-    for fact in tables[_PREFIX + "automation_facts"]:
-        source = evidence.get(fact["evidence_id"])
-        if (source is None or source["source_family"] != "regulator" or fact["automation_run_id"] != run["run_id"]
-                or fact["case_id"] != case["case_id"]):
-            continue
-        excerpt = source["excerpt"]
-        span = excerpt[fact["source_span_start"]:fact["source_span_end"]]
-        if (hashlib.sha256(excerpt.encode()).hexdigest() != source["content_sha256"]
-                or hashlib.sha256(span.encode()).hexdigest() != fact["cited_text_sha256"]):
-            return None
-        locator = json.loads(source["source_locator_json"])
-        if locator.get("accession") != observation["source_ref"]:
-            continue
-        regulator_facts.setdefault(fact["evidence_id"], {}).setdefault(fact["fact_type"], set()).add(
-            canonical_json(json.loads(fact["normalized_value_json"])))
-    required = {"source_ticker": observation["ticker"], "issuer_cik": observation["cik"], "security_class": "common_stock"}
-    if not any(all(facts.get(key) == {canonical_json(value)} for key, value in required.items()) for facts in regulator_facts.values()):
-        return None
-    key = _listing_identity(list(evidence.values()), case["ticker"], filing_date=date.fromisoformat(observation["filing_date"]))
-    if key is None or key[-1] != observation["cik"] or key[-2] != "CS":
-        return None
-    return key
-
-
-def _regulator_question(case, tables, *, today):
-    observation = case["observation"]
-    if any(row["effective_date"] and date.fromisoformat(row["effective_date"]) > today for row in observation["kinds"]):
-        return "regulator_event_pending"
-    run = _matching_run(case, tables)
-    if run is None:
-        return None
-    regulator_ids = {row["evidence_id"] for row in tables[_PREFIX + "evidence"] if row["source_family"] == "regulator"
-                     and row["automation_run_id"] == run["run_id"] and row["case_id"] == case["case_id"]}
-    for fact in tables[_PREFIX + "automation_facts"]:
-        if fact["automation_run_id"] != run["run_id"] or fact["evidence_id"] not in regulator_ids:
-            continue
-        value = json.loads(fact["normalized_value_json"])
-        if fact["fact_type"] == "effective_date" and date.fromisoformat(value) > today:
-            return "regulator_event_pending"
-        if (fact["fact_type"] == "successor_ticker" and value != case["ticker"]) or fact["fact_type"] == "destination_venue":
-            return "regulator_identity_question"
-    return None
-
-
-def _consolidate(reviews, composed, latest, tables, *, today):
+def _consolidate(reviews, composed, latest):
     groups = {}
     for case_id, review in reviews.items():
         case = composed.get(case_id)
@@ -286,7 +219,9 @@ def _consolidate(reviews, composed, latest, tables, *, today):
             provider = latest.get(ticker) if case is None else _provider_for_case(case, latest)
             key = None if provider is None else _listing_identity(provider["evidence"], ticker)
         else:
-            key = _bound_sec_identity(case, tables)
+            # Historical filings retain their own case links, even when a market
+            # check exists for the same ticker. They have no listing authority.
+            key = None
         groups.setdefault(("case", case_id) if key is None else ("listing", *key), []).append(case_id)
     merged, by_case, coverage = [], {}, []
     for key, case_ids in groups.items():
@@ -295,14 +230,6 @@ def _consolidate(reviews, composed, latest, tables, *, today):
         combined = {**base, "case_ids": sorted(case_ids), "identity_state": "bound" if key[0] == "listing" else "unconfirmed"}
         if key[0] == "listing":
             combined["review_id"] = "slpr_" + _digest([POLICY_VERSION, list(key)])
-        if combined["finding"] == "active":
-            for case_id in case_ids:
-                case = composed.get(case_id)
-                if case is not None and case["source"] != "listing_authority":
-                    reason = _regulator_question(case, tables, today=today)
-                    if reason:
-                        combined.update(bucket="current", finding="unresolved", reason=reason)
-                        break
         if not set(case_ids).intersection(composed) and combined["finding"] == "active":
             coverage.extend(combined["tickers"])
             continue
@@ -574,7 +501,7 @@ def _build(snapshot):
         candidate = _review({"case_id": case_id, **row["observation"], "source_presence": "present"}, row, today=today)
         # Even always-active checks can join an existing, identity-bound review.
         reviews[case_id] = candidate
-    review_rows, reviews, coverage = _consolidate(reviews, composed, latest, tables, today=today)
+    review_rows, reviews, coverage = _consolidate(reviews, composed, latest)
     check_views, coverage = _historical_provider_reviews(history, latest, review_rows, reviews, coverage, today=today)
     retention = _retention(tables, material["identity_tables"])
     _bind_transition_reviews(retention["transitions"], review_rows, reviews, check_views, composed, history, latest)

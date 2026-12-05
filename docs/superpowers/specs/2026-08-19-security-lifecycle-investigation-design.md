@@ -9,8 +9,9 @@ closeout gates; the truthful UI and case-detail fixes are merged through
 `5a07a5b5`. The approved Task 8 mapping migrated the production databases to
 the normalized schema on 2026-08-22. No real provider canary or proposal
 execution has run.
-**Scope:** This remains the design authority. It does not authorize external
-provider calls, profile action execution, or push.
+**Scope:** This describes the historical cases and their evidence. Market
+status is now checked on request against listing providers. Old filings remain
+readable, but do not create pending checks or authorize a tracking change.
 
 ## 1. Problem and authority
 
@@ -713,15 +714,14 @@ the bounds.
 
 ### 6.1 Local API
 
-The implementation plan may refine route names, but the behavioral surface must
-cover:
+The following route inventory records the original design, not a current API
+contract. Manual evidence submission has been retired.
 
 ```text
 GET  /security-lifecycle/cases
 GET  /security-lifecycle/cases/{case_id}
 POST /security-lifecycle/cases/{case_id}/investigations
 GET  /security-lifecycle/investigations/{run_id}
-POST /security-lifecycle/cases/{case_id}/evidence
 POST /security-lifecycle/cases/{case_id}/assessments
 POST /security-lifecycle/assessments/{assessment_id}/accept
 POST /security-lifecycle/cases/{case_id}/acknowledgements

@@ -296,8 +296,8 @@ candidate and a confirmed replacement. Use a separately typed candidate field.
 
 Evidence assurance and write permission are different axes. Raising decision
 quality does not enable unattended mutation. An old `accepted` assessment is not
-consent to a new web action, while valid deterministic automation remains a
-separate authority.
+consent to a new web action. Current market checks require an operator; old
+automation receipts are history, not authority for a new tracking change.
 
 ## Task 0: Freeze Consumer Inventory And Test Baseline
 
@@ -305,8 +305,6 @@ separate authority.
 `src/security_lifecycle_provider_store.py`,
 `src/security_lifecycle_provider_scan.py`,
 `src/security_lifecycle_decision_policy.py`,
-`src/security_lifecycle_automation_worker.py`,
-`src/service/security_lifecycle_automation_scheduler.py`,
 `src/ticker_identity_service.py`, `src/ticker_identity_transition.py`,
 `src/tools/security_lifecycle_tools.py`, `src/active_universe.py`.
 

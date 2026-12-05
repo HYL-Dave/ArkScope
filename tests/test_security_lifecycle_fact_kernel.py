@@ -122,8 +122,7 @@ def _rehydrated_prior_material(prior):
 
 
 def _deadline_owner(*, at="2026-08-27T00:00:00Z", excerpt_prefix=""):
-    from src.security_lifecycle_sec_evidence import SecSourceDeadline
-    from src.service import security_lifecycle_automation_scheduler as scheduler
+    from src.security_lifecycle_fact_kernel import AutomationBlocker
 
     cited_text = (
         "HAPN merger agreement may be terminated if the merger is not "
@@ -134,35 +133,18 @@ def _deadline_owner(*, at="2026-08-27T00:00:00Z", excerpt_prefix=""):
     encoded = excerpt.encode("utf-8")
     cited = cited_text.encode("utf-8")
     start = encoded.index(cited)
-    deadline = SecSourceDeadline(
-        date="2026-05-07",
-        evidence_id=evidence.evidence_id,
-        span_start_byte=start,
-        span_end_byte=start + len(cited),
-        cited_text=cited_text,
-        cited_text_sha256=hashlib.sha256(cited).hexdigest(),
-        rule_id="sec.explicit_transaction_termination_date",
-        rule_version="4",
-    )
-    blocker = scheduler._pending_event_monitoring(
-        {
-            "observation": {
-                "kinds": [
-                    {"event_type": "merger_agreement", "effective_date": None}
-                ]
-            }
-        },
-        (),
-        source_family_results={
-            "regulator": "available",
-            "market_infrastructure": "available",
-            "listing_authority": "available",
-        },
-        source_deadlines=(deadline,),
-        at=at,
-    )
-    assert blocker is not None
-    return evidence, blocker
+    # Two synthetic receipts from before and after the cutoff. No retired
+    # collector is needed to test how the kernel preserves their citations.
+    legacy = {
+        "2026-05-01T00:00:00Z": dict(monitoring_reason="event_completion_not_confirmed", next_check_at="2026-05-07T00:00:00Z"),
+        "2026-08-27T00:00:00Z": dict(monitoring_reason="not_confirmed_as_of", as_of="2026-08-27"),
+    }[at]
+    return evidence, AutomationBlocker(code="sec_evidence_insufficient", retryable="next_check_at" in legacy, context={
+        **legacy, "source_deadline": "2026-05-07", "source_deadline_evidence_id": evidence.evidence_id,
+        "source_deadline_span_start_byte": start, "source_deadline_span_end_byte": start + len(cited),
+        "source_deadline_cited_text_sha256": hashlib.sha256(cited).hexdigest(),
+        "source_deadline_rule_id": "sec.explicit_transaction_termination_date", "source_deadline_rule_version": "4",
+    })
 
 
 def _cut_inside_multibyte_source_character(context):
@@ -290,8 +272,7 @@ class _ListingProducerTransport:
 
 def _listing_producer_result(adapter: str):
     from data_sources.listing_authority_transport import ListingRequestBudget
-    from src.security_lifecycle_listing_evidence import ListingAuthoritySession
-    from src.security_lifecycle_sec_evidence import IdentityContext
+    from src.security_lifecycle_listing_evidence import IdentityContext, ListingAuthoritySession
 
     session = ListingAuthoritySession(
         transport=_ListingProducerTransport(adapter),
@@ -301,23 +282,7 @@ def _listing_producer_result(adapter: str):
     )
     try:
         result = session.lookup(
-            context=IdentityContext(
-                case_id="slc_listing",
-                cik="0000320193",
-                issuer_name="Fixture Issuer",
-                current_ticker="HAPN",
-                ticker_aliases=("HAPN",),
-                ibkr_conids=(),
-                filing_date="2026-08-28",
-                accession="0000320193-26-000001",
-                filing_form="8-K",
-                filing_items=("8.01",),
-                event_kinds=("symbol_change",),
-                primary_start="2026-07-29",
-                primary_end="2026-10-12",
-                widened_start="2026-04-30",
-                widened_end="2026-12-26",
-            ),
+            context=IdentityContext(current_ticker="HAPN"),
             candidate_tickers=("AAPL",),
             require_explicit_inactive=False,
         )
@@ -475,7 +440,7 @@ def test_listing_producer_mutations_fail_at_real_kernel_validator(
         ("2026-08-27T00:00:00Z", "not_confirmed_as_of", None),
     ],
 )
-def test_producer_deadline_citation_crosses_real_kernel(
+def test_archived_deadline_citation_crosses_real_kernel(
     at, expected_reason, retry_at
 ):
     _conn, store, kernel, case_id = _context()
@@ -705,24 +670,12 @@ def test_blocker_citation_requires_canonical_deadline_dates(mutate):
 
 
 def test_blocker_citation_free_event_monitoring_remains_valid():
-    from src.service import security_lifecycle_automation_scheduler as scheduler
+    from src.security_lifecycle_fact_kernel import AutomationBlocker
 
     _conn, store, kernel, case_id = _context()
     claim = _reserve(kernel, case_id, at="2026-08-27T00:00:00Z")
-    blocker = scheduler._pending_event_monitoring(
-        {
-            "observation": {
-                "kinds": [
-                    {"event_type": "merger_agreement", "effective_date": None}
-                ]
-            }
-        },
-        (),
-        source_family_results={},
-        source_deadlines=(),
-        at="2026-08-27T00:00:00Z",
-    )
-    assert blocker is not None
+    blocker = AutomationBlocker(code="sec_evidence_insufficient", retryable=True,
+        context={"monitoring_reason": "event_completion_not_confirmed", "next_check_at": "2026-09-03T00:00:00Z"})
 
     result = kernel.complete_run(
         run_id=claim.run_id,

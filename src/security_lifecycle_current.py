@@ -12,7 +12,6 @@ from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from src.active_universe import SOURCE_KEYS
-from src.security_lifecycle_disposition import current_automation_run, next_lifecycle_recheck_at
 from src.security_lifecycle_investigation import observation_fingerprint
 from src.security_lifecycle_population import (
     LifecyclePopulationUnavailable, _dispositions, build_population_manifest, read_population_snapshot,
@@ -21,9 +20,6 @@ from src.security_lifecycle_provider_authority import classify_provider_listing,
 from src.security_lifecycle_provider_diagnostics import listing_operator_detail
 from src.security_lifecycle_provider_snapshot import decode_snapshot, instant
 from src.security_lifecycle_review import confirmation_for
-from src.service.security_lifecycle_automation_config import (
-    SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS, parse_security_lifecycle_automation_config,
-)
 from src.ticker_identity_transition import TickerIdentityTransitionStore
 
 
@@ -32,7 +28,7 @@ _PROVIDERS = {"massive_reference": "massive", "massive_ticker_events": "massive"
               "eodhd_symbol_directory": "eodhd", "nasdaq_symbol_directory": "nasdaq"}
 CURRENT_REVIEW_REASONS = frozenset({
     "provider_confirmation_missing", "source_missing", "active_confirmed", "continuation_requires_confirmation",
-    "removal_requires_confirmation", "provider_confirmation_incomplete", "regulator_event_pending", "regulator_identity_question",
+    "removal_requires_confirmation", "provider_confirmation_incomplete", "archived_filing",
     "listing_identity_changed", "superseded_listing_identity", "prior_action_history", "action_needs_review", "action_scheduled",
     "action_pending", "listing_reappeared_after_action", "listing_recheck_required", "removal_applied",
     "continuation_followup_pending", "symbol_change_applied", "applied_state_changed",
@@ -99,14 +95,6 @@ def _source_checks(check):
     return sorted(result, key=lambda row: (row["provider"], row["check"], row["directory"] or "", row["ticker"], row["url"] or ""))
 
 
-def _enabled(conn):
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='profile_settings'").fetchone():
-        return False
-    placeholders = ",".join("?" for _ in SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS)
-    values = dict(conn.execute(f"SELECT key,value FROM profile_settings WHERE key IN ({placeholders})", SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS))
-    return parse_security_lifecycle_automation_config(values).effective_background_enabled
-
-
 def _assessment(case):
     rows = case.get("assessment_history", []) if case else []
     if not rows or not case.get("observation"):
@@ -160,7 +148,7 @@ def _action(review, cases, transitions, store, *, today):
               "can_reverse": False, "block_reasons": []}
     related = [row for row in transitions if row["review_id"] == review["review_id"]]
     if not related:
-        return result, case, assessment
+        return result
     pending = [row for row in related if row["status"] in {"approved", "needs_review"}]
     transition = store.get((pending or related)[-1]["transition_id"])
     if "review_confirmation" in transition["approved_preview"]:
@@ -191,7 +179,9 @@ def _action(review, cases, transitions, store, *, today):
         result["kind"] = "recheck" if review["bucket"] == "current" else "none"
     if review.get("historical"):
         result["kind"] = "none"
-    return result, case, assessment
+        if case and case["source"] == "sec_edgar":
+            result["can_reverse"] = False
+    return result
 
 
 def _project(snapshot, manifest, sources, conn):
@@ -211,7 +201,6 @@ def _project(snapshot, manifest, sources, conn):
                 by_review[mapping["review_id"]] = row
     transitions = manifest["retention"]["transitions"]
     store = TickerIdentityTransitionStore(conn) if transitions else None
-    enabled = _enabled(conn)
     today = instant(snapshot["at"]).astimezone(ZoneInfo("America/New_York")).date().isoformat()
     current_transitions = _current_action_transitions(transitions, material)
     reviews = manifest["reviews"]
@@ -226,7 +215,7 @@ def _project(snapshot, manifest, sources, conn):
         members = [cases[key] for key in review["case_ids"] if key in cases]
         names = {case["observation"]["issuer_name"] for case in members if case.get("observation") and case["source"] == "sec_edgar"}
         check = by_review.get(review["review_id"])
-        action, action_case, assessment = _action(review, members, current_transitions, store, today=today)
+        action = _action(review, members, current_transitions, store, today=today)
         reason = review["reason"]
         bucket = "attention" if review["bucket"] == "current" else "history"
         if action["state"] == "applied_state_changed" and not review.get("historical"):
@@ -241,9 +230,6 @@ def _project(snapshot, manifest, sources, conn):
                             else "tracking" if current_sources else "not_tracking")
         diagnostics = listing_operator_detail({"reasons": review["listing_reasons"] + review["continuation_reasons"],
             "provider_codes": check["blockers"] if check else [], "manual_review_required": review["listing_state"] == "unresolved"})
-        next_check = None
-        if enabled and bucket == "attention" and action_case:
-            next_check = next_lifecycle_recheck_at(current_automation_run(action_case), assessment)
         observed_at = review["observed_at"]
         if observed_at is None and check is None:
             times = [case["observation"]["last_observed_at"] for case in members if case.get("observation")]
@@ -256,7 +242,7 @@ def _project(snapshot, manifest, sources, conn):
             "listing": {"state": review["listing_state"], "basis": review["listing_basis"], "ended_on": review["listing_end_date"]},
             "continuation": {"state": review["continuation_state"], "successor_ticker": review["successor_ticker"],
                              "candidate_tickers": list(review["candidate_tickers"])},
-            "observed_at": observed_at, "next_check_at": next_check,
+            "observed_at": observed_at, "next_check_at": None,
             "diagnostics": diagnostics, "next_action": action, "source_checks": _source_checks(check),
             "source_notices": [{"form": case["observation"]["filing_form"], "filed_on": case["observation"]["filing_date"],
                                 "text": case["observation"]["description"] or None, "url": _source_url(case["observation"]["evidence_url"])}

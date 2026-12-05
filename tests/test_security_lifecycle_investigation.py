@@ -50,6 +50,15 @@ def _manual_evidence(store, case_id, *, excerpt="Official issuer notice."):
     )
 
 
+def _review_case(tmp_path, *, archived):
+    conn, store, original = _context(tmp_path)
+    if archived:
+        return conn, store, original
+    ticker = store.get_case_identity(original)["ticker"]
+    case = store.ensure_case(source="listing_authority", source_ref=f"listing:{ticker}", ticker=ticker, at=_AT)
+    return conn, store, case
+
+
 @pytest.mark.parametrize(
     "adapter", ("nasdaq_symbol_directory", "massive_reference")
 )
@@ -915,8 +924,9 @@ def test_proposal_specs_match_persisted_automatic_proposals(tmp_path):
         conn.close()
 
 
-def test_explicit_reopen_restores_active_review_without_deleting_history(tmp_path):
-    conn, store, case_id = _context(tmp_path)
+@pytest.mark.parametrize("archived", (False, True))
+def test_explicit_reopen_restores_only_active_review_without_deleting_history(tmp_path, archived):
+    conn, store, case_id = _review_case(tmp_path, archived=archived)
     try:
         _manual_evidence(store, case_id)
         acknowledgement_id = store.acknowledge_case(
@@ -927,6 +937,12 @@ def test_explicit_reopen_restores_active_review_without_deleting_history(tmp_pat
             observation_fingerprint_sha256=_FINGERPRINT,
             at=_AT,
         )
+        if archived:
+            before = tuple(conn.iterdump())
+            with pytest.raises(ValueError, match="historical_case_read_only"):
+                store.reopen_acknowledgement(acknowledgement_id, at=_LATER)
+            assert tuple(conn.iterdump()) == before
+            return
         store.reopen_acknowledgement(acknowledgement_id, at=_LATER)
         state = store.project_case_state(
             case_id, observation_fingerprint_sha256=_FINGERPRINT
@@ -1476,8 +1492,9 @@ def test_successful_zero_result_run_can_support_inconclusive_acknowledgement(tmp
         conn.close()
 
 
-def test_unrelated_assessment_proposes_no_action_without_profile_mutation(tmp_path):
-    conn, store, case_id = _context(tmp_path)
+@pytest.mark.parametrize("archived", (False, True))
+def test_unrelated_assessment_proposes_no_action_without_profile_mutation(tmp_path, archived):
+    conn, store, case_id = _review_case(tmp_path, archived=archived)
     try:
         sources = {"EA": ("manual_lists", "sa_alpha_picks_current")}
         assessment = _draft(
@@ -1494,6 +1511,12 @@ def test_unrelated_assessment_proposes_no_action_without_profile_mutation(tmp_pa
             at=_LATER,
         )
         assert [item["action_type"] for item in result["proposals"]] == ["no_action"]
+        if archived:
+            before = tuple(conn.iterdump())
+            with pytest.raises(ValueError, match="historical_case_read_only"):
+                store.dismiss_proposal(result["proposals"][0]["proposal_id"], at=_LATER)
+            assert tuple(conn.iterdump()) == before
+            return
         dismissed = store.dismiss_proposal(
             result["proposals"][0]["proposal_id"],
             at=_LATER,

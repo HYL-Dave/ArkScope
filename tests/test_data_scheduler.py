@@ -18,7 +18,6 @@ import src.service.data_scheduler as ds
 from src.active_universe import ActiveUniverseUnavailable
 from src.profile_state import ProfileStateStore
 from src.service.job_runs_store import JobRunsLocalStore as _REAL_JOB_RUNS_LOCAL_STORE
-from src.service.security_lifecycle_automation_config import ENABLED_KEY
 
 _NOW = datetime(2026, 6, 11, 12, 0, tzinfo=timezone.utc)
 _REAL_RESOLVE_PRICE_SCOPE = ds._resolve_price_scope
@@ -64,32 +63,6 @@ def hermetic(tmp_path, monkeypatch):
     monkeypatch.setattr(ds, "_LAST_ATTEMPT", {})
     monkeypatch.setattr(ds, "_LAST_RESULT", {})
     monkeypatch.setattr(ds, "_IBKR_ADMISSION_RETRY_AT", {}, raising=False)
-    automation_result = {
-        "result_version": 2,
-        "case_outcomes": {},
-        "status": "succeeded",
-        "reason": None,
-        "selected": 0,
-        "processed": 0,
-        "accepted": 0,
-        "drafted": 0,
-        "blocked": 0,
-        "failed": 0,
-        "skipped_current": 0,
-        "case_ids": [],
-    }
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: automation_result,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_security_lifecycle_automation_result",
-        lambda result, *, now: True,
-        raising=False,
-    )
     # v1.2: isolate the durable scheduler-state store to a per-test DB (never the real
     # profile_state.db). Set ARKSCOPE_PROFILE_DB so BOTH the write store (_state_store) and the
     # v1.4a no-create read (resolve_profile_state_db_path) resolve to this tmp path.
@@ -295,78 +268,9 @@ def test_tick_fires_only_enabled_and_due():
     assert out == fired == ["finnhub_news"]
 
 
-def test_empty_profile_settings_snapshot_never_makes_lifecycle_automation_due():
-    assert ds._store().get_settings_snapshot(
-        ds.SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS
-    ) == {}
-    state = ds._security_lifecycle_automation_config_state()
-
-    assert state.valid is True
-    assert state.config is not None
-    for now in (
-        datetime(1970, 1, 1, tzinfo=timezone.utc),
-        datetime(2099, 12, 31, 23, 59, tzinfo=timezone.utc),
-    ):
-        assert ds._security_lifecycle_automation_is_due(state, now=now) is False
-
-
-def test_tick_uses_the_lock_owned_lifecycle_run_and_record_boundary(monkeypatch):
-    ds._store().set_setting(ENABLED_KEY, "true")
-    events = []
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: events.append(
-            ("owned", limit, now)
-        )
-        or {
-            "result_version": 2,
-            "case_outcomes": {},
-            "status": "succeeded",
-            "reason": None,
-            "selected": 0,
-            "processed": 0,
-            "accepted": 0,
-            "drafted": 0,
-            "blocked": 0,
-            "failed": 0,
-            "skipped_current": 0,
-            "case_ids": [],
-        },
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_security_lifecycle_automation",
-        lambda **_kwargs: pytest.fail("unrecorded lifecycle runner reached"),
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_security_lifecycle_automation_result",
-        lambda *_args, **_kwargs: pytest.fail("separate lifecycle recorder reached"),
-    )
-
-    assert ds.tick_once(_NOW, fire=lambda _source: None) == []
-    assert events == [("owned", 2, _NOW)]
-
-
 def test_tick_runs_due_ticker_transitions_before_provider_dispatch(monkeypatch):
-    ds._store().set_setting(ENABLED_KEY, "true")
     events = []
     ds.set_source_config("finnhub_news", enabled=True, interval_minutes=60)
-    automation_result = {
-        "status": "succeeded",
-        "reason": None,
-        "selected": 0,
-        "processed": 0,
-        "accepted": 0,
-        "drafted": 0,
-        "blocked": 0,
-        "failed": 0,
-        "skipped_current": 0,
-        "case_ids": [],
-    }
     transition_result = {
         "status": "succeeded",
         "reason": None,
@@ -377,15 +281,6 @@ def test_tick_runs_due_ticker_transitions_before_provider_dispatch(monkeypatch):
         "transition_ids": [],
         "failed_transition_ids": [],
     }
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: events.append(
-            ("automation", limit, now)
-        )
-        or automation_result,
-        raising=False,
-    )
     monkeypatch.setattr(
         ds,
         "run_due_ticker_identity_transitions",
@@ -408,185 +303,23 @@ def test_tick_runs_due_ticker_transitions_before_provider_dispatch(monkeypatch):
 
     assert fired == ["finnhub_news"]
     assert events == [
-        ("automation", 2, _NOW),
         ("transitions", _NOW),
         ("transition-result", transition_result, _NOW),
         ("provider", "finnhub_news"),
     ]
 
 
-def test_tick_runs_lifecycle_automation_before_transitions_and_provider_dispatch(
-    monkeypatch,
-):
-    ds._store().set_setting(ENABLED_KEY, "true")
-    events = []
-    ds.set_source_config("finnhub_news", enabled=True, interval_minutes=60)
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: events.append(
-            ("automation", limit, now)
-        )
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "selected": 0,
-            "processed": 0,
-            "accepted": 0,
-            "drafted": 0,
-            "blocked": 0,
-            "failed": 0,
-            "skipped_current": 0,
-            "case_ids": [],
-        },
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: events.append(
-            ("transitions", now)
-        )
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_ticker_identity_scheduler_result",
-        lambda result, *, now: events.append(("transition-result", now)),
-    )
-
-    fired = ds.tick_once(
-        _NOW,
-        fire=lambda source: events.append(("provider", source)),
-    )
-
-    assert fired == ["finnhub_news"]
-    assert events == [
-        ("automation", 2, _NOW),
-        ("transitions", _NOW),
-        ("transition-result", _NOW),
-        ("provider", "finnhub_news"),
-    ]
-
-
-def test_lifecycle_automation_uses_durable_five_minute_clock_and_batch_limit(
-    monkeypatch,
-):
-    ds._store().set_setting(ENABLED_KEY, "true")
-    calls = []
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: calls.append(
-            (limit, now, transition_mutation_allowed())
-        )
-        or {},
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda **_kwargs: {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-
-    ds.tick_once(_NOW, fire=lambda _source: None)
-    ds._state_store().record_attempt("security_lifecycle.automation", _NOW)
-    ds.tick_once(_NOW + timedelta(seconds=30), fire=lambda _source: None)
-    ds.tick_once(_NOW + timedelta(minutes=5), fire=lambda _source: None)
-
-    assert calls == [
-        (2, _NOW, False),
-        (2, _NOW + timedelta(minutes=5), False),
-    ]
-
-
-def test_legacy_disabled_auto_apply_blocks_automation_but_keeps_attended_runner(
-    monkeypatch,
-):
-    from src.service.security_lifecycle_automation_config import (
-        SecurityLifecycleAutomationConfig,
-        serialize_security_lifecycle_automation_config,
-    )
-
-    ds._store().update_settings(
-        serialize_security_lifecycle_automation_config(
-            SecurityLifecycleAutomationConfig(
-                enabled=False,
-                interval_minutes=5,
-                batch_limit=1,
-                apply_profile_transitions=True,
-            )
-        )
-    )
-    automation_calls = []
-    transition_calls = []
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda **kwargs: automation_calls.append(kwargs),
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda **kwargs: transition_calls.append(kwargs)
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-
-    ds.tick_once(_NOW, fire=lambda _source: None)
-
-    assert automation_calls == []
-    mutation_allowed = transition_calls[0].pop("transition_mutation_allowed")
-    assert mutation_allowed() is False
-    assert transition_calls == [{"now": _NOW, "allow_automation_approved": False}]
-
-
-@pytest.mark.parametrize(
-    ("enabled", "apply", "expected_status"),
-    [
-        ("false", "false", "approved"),
-        ("false", "true", "approved"),
-        ("true", "false", "approved"),
-        ("true", "true", "applied"),
-    ],
-)
-@pytest.mark.parametrize("authority", ["automation_policy", "attended_user"])
-def test_tick_modes_gate_persisted_due_transitions_with_automatic_positive_control(
-    tmp_path, monkeypatch, enabled, apply, expected_status, authority,
+@pytest.mark.parametrize(("authority", "expected_status"), [
+    ("automation_policy", "approved"), ("attended_user", "applied"),
+])
+def test_tick_applies_only_human_approvals_even_with_both_old_flags_enabled(
+    tmp_path, monkeypatch, authority, expected_status,
 ):
     from src.security_lifecycle_decision_policy import (
         AUTOMATION_POLICY_VERSION,
         RULE_VERSIONS,
     )
     from src.service import ticker_identity_scheduler
-    from src.service.security_lifecycle_automation_config import (
-        APPLY_PROFILE_TRANSITIONS_KEY,
-    )
     from tests.test_ticker_identity_scheduler import _build_due_context
 
     service, profile_path, transition_id = _build_due_context(tmp_path)
@@ -601,11 +334,9 @@ def test_tick_modes_gate_persisted_due_transitions_with_automatic_positive_contr
                 (authority, AUTOMATION_POLICY_VERSION, rule_id,
                  RULE_VERSIONS[rule_id], transition_id),
             )
-    else:
-        expected_status = "applied"
     ds._store().update_settings({
-        ENABLED_KEY: enabled,
-        APPLY_PROFILE_TRANSITIONS_KEY: apply,
+        "security_lifecycle.automation.enabled": "true",
+        "security_lifecycle.automation.apply_profile_transitions": "true",
     })
     monkeypatch.setattr(ticker_identity_scheduler, "_service", lambda: service)
     monkeypatch.setattr(
@@ -628,255 +359,6 @@ def test_tick_modes_gate_persisted_due_transitions_with_automatic_positive_contr
             "SELECT COUNT(*) FROM ticker_identity_transition_attempts WHERE transition_id=?",
             (transition_id,),
         ).fetchone() == (1 if expected_status == "applied" else 0,)
-
-
-def test_malformed_lifecycle_config_disables_analysis_and_mutation(monkeypatch):
-    ds._store().set_setting(
-        "security_lifecycle.automation.interval_minutes",
-        "05",
-    )
-    automation_calls = []
-    transition_calls = []
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda **kwargs: automation_calls.append(kwargs),
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda **kwargs: transition_calls.append(kwargs)
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-
-    ds.tick_once(_NOW, fire=lambda _source: None)
-
-    assert automation_calls == []
-    mutation_allowed = transition_calls[0].pop("transition_mutation_allowed")
-    assert mutation_allowed() is False
-    assert transition_calls == [{"now": _NOW, "allow_automation_approved": False}]
-
-
-def test_profile_mutation_authority_distinguishes_disabled_from_unavailable(
-    monkeypatch,
-):
-    monkeypatch.setattr(
-        ds,
-        "_security_lifecycle_automation_config_state",
-        lambda: SimpleNamespace(effective_apply_profile_transitions=False),
-    )
-    assert ds._security_lifecycle_profile_mutation_allowed() is False
-
-    def unavailable():
-        raise sqlite3.OperationalError("private config failure")
-
-    monkeypatch.setattr(
-        ds,
-        "_security_lifecycle_automation_config_state",
-        unavailable,
-    )
-    with pytest.raises(RuntimeError) as caught:
-        ds._security_lifecycle_profile_mutation_allowed()
-    assert type(caught.value).__name__ == (
-        "AutomationTransitionMutationAuthorityUnavailable"
-    )
-
-
-def test_tick_records_typed_transition_failure_when_authority_read_is_unavailable(
-    monkeypatch,
-):
-    initial_state = ds._security_lifecycle_automation_config_state()
-    state_reads = []
-
-    def read_state():
-        state_reads.append("read")
-        if len(state_reads) == 1:
-            return initial_state
-        raise sqlite3.OperationalError("private config failure")
-
-    transition_calls = []
-    healthy = {
-        "status": "succeeded",
-        "reason": None,
-        "due": 0,
-        "applied": 0,
-        "needs_review": 0,
-        "already_applied": 0,
-        "transition_ids": [],
-        "failed_transition_ids": [],
-        "deferred_transition_ids": [],
-    }
-    monkeypatch.setattr(
-        ds,
-        "_security_lifecycle_automation_config_state",
-        read_state,
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda **kwargs: transition_calls.append(kwargs) or healthy,
-    )
-    recorded = []
-    monkeypatch.setattr(
-        ds,
-        "record_ticker_identity_scheduler_result",
-        lambda result, *, now: recorded.append((result, now)) or True,
-    )
-
-    ds.tick_once(_NOW, fire=lambda _source: None)
-
-    assert state_reads == ["read", "read"]
-    assert transition_calls == []
-    assert recorded == [
-        (
-            {
-                "status": "unavailable",
-                "reason": "transition_mutation_authority_unavailable",
-                "recovery_eligible": True,
-                "due": 0,
-                "applied": 0,
-                "needs_review": 0,
-                "already_applied": 0,
-                "transition_ids": [],
-                "failed_transition_ids": [],
-                "deferred_transition_ids": [],
-            },
-            _NOW,
-        )
-    ]
-
-
-def test_tick_rereads_mutation_authority_after_lifecycle_analysis(monkeypatch):
-    from src.service.security_lifecycle_automation_config import (
-        APPLY_PROFILE_TRANSITIONS_KEY,
-    )
-
-    ds._store().update_settings(
-        {
-            ENABLED_KEY: "true",
-            APPLY_PROFILE_TRANSITIONS_KEY: "true",
-        }
-    )
-    boundary_reads = []
-    transition_calls = []
-
-    def run_analysis(*, limit, now, transition_mutation_allowed):
-        del limit, now
-        boundary_reads.append(transition_mutation_allowed())
-        ds._store().set_setting(APPLY_PROFILE_TRANSITIONS_KEY, "false")
-        boundary_reads.append(transition_mutation_allowed())
-        return {}
-
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        run_analysis,
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda **kwargs: transition_calls.append(kwargs)
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-
-    ds.tick_once(_NOW, fire=lambda _source: None)
-
-    assert boundary_reads == [True, False]
-    mutation_allowed = transition_calls[0].pop("transition_mutation_allowed")
-    assert mutation_allowed() is False
-    assert transition_calls == [{"now": _NOW, "allow_automation_approved": False}]
-
-
-def test_tick_records_lifecycle_automation_failure_and_continues(monkeypatch):
-    ds._store().set_setting(ENABLED_KEY, "true")
-    events = []
-    ds.set_source_config("finnhub_news", enabled=True, interval_minutes=60)
-    failure = {
-        "status": "unavailable",
-        "reason": "automation_scheduler_failed",
-        "selected": 0,
-        "processed": 0,
-        "accepted": 0,
-        "drafted": 0,
-        "blocked": 0,
-        "failed": 0,
-        "skipped_current": 0,
-        "case_ids": [],
-    }
-    monkeypatch.setattr(
-        ds,
-        "run_and_record_security_lifecycle_automation",
-        lambda *, limit, now, transition_mutation_allowed: (_ for _ in ()).throw(
-            RuntimeError("private scheduler detail")
-        ),
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "security_lifecycle_automation_failure",
-        lambda reason: events.append(("automation-failure", reason)) or failure,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_security_lifecycle_automation_result",
-        lambda result, *, now: events.append(("automation-result", result, now)),
-        raising=False,
-    )
-    monkeypatch.setattr(
-        ds,
-        "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: events.append(
-            ("transitions", now)
-        )
-        or {
-            "status": "succeeded",
-            "reason": None,
-            "due": 0,
-            "applied": 0,
-            "needs_review": 0,
-            "already_applied": 0,
-            "transition_ids": [],
-            "failed_transition_ids": [],
-        },
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_ticker_identity_scheduler_result",
-        lambda result, *, now: events.append(("transition-result", now)),
-    )
-
-    fired = ds.tick_once(
-        _NOW,
-        fire=lambda source: events.append(("provider", source)),
-    )
-
-    assert fired == ["finnhub_news"]
-    assert events == [
-        ("automation-failure", "automation_scheduler_failed"),
-        ("automation-result", failure, _NOW),
-        ("transitions", _NOW),
-        ("transition-result", _NOW),
-        ("provider", "finnhub_news"),
-    ]
 
 
 def test_tick_deduplicates_ticker_transition_failure_and_records_recovery(
@@ -3064,14 +2546,6 @@ def test_reconcile_interrupted_runtime_state_marks_local_running_rows(tmp_path, 
         "security_lifecycle.automation",
         datetime(2026, 6, 24, 10, 0, tzinfo=timezone.utc),
     )
-    lifecycle_calls = []
-    monkeypatch.setattr(
-        ds,
-        "reconcile_interrupted_security_lifecycle_automation",
-        lambda *, now: lifecycle_calls.append(now)
-        or {"status": "reconciled", "run_ids": ["slar_orphan"]},
-        raising=False,
-    )
 
     import src.market_data_direct as mdd
 
@@ -3096,13 +2570,6 @@ def test_reconcile_interrupted_runtime_state_marks_local_running_rows(tmp_path, 
 
     assert result["scheduler_sources"] == ["ibkr_news"]
     assert result["provider_run_ids"] == [stale_id]
-    assert result["lifecycle_automation"] == {
-        "status": "reconciled",
-        "run_ids": ["slar_orphan"],
-    }
-    assert lifecycle_calls == [
-        datetime(2026, 6, 24, 12, 0, tzinfo=timezone.utc)
-    ]
     assert ds._state_store().get("ibkr_news")["last_status"] == "failed"
     assert (
         ds._state_store()
@@ -3117,103 +2584,6 @@ def test_reconcile_interrupted_runtime_state_marks_local_running_rows(tmp_path, 
         "SELECT status FROM provider_sync_runs WHERE id=?", (fresh_id,)
     ).fetchone()[0] == "running"
     conn.close()
-
-
-def test_lifecycle_startup_reconciliation_failure_replaces_running_telemetry(
-    tmp_path,
-    monkeypatch,
-):
-    from src.service.security_lifecycle_automation_scheduler import (
-        read_security_lifecycle_automation_durable_status,
-    )
-
-    profile_db = tmp_path / "profile_state.db"
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(profile_db))
-    monkeypatch.setenv("ARKSCOPE_MARKET_DB", str(tmp_path / "missing-market.db"))
-    monkeypatch.setattr(ds, "_SCHED_STATE", None)
-    ds._state_store().record_attempt(
-        "security_lifecycle.automation",
-        datetime(2026, 6, 24, 10, 0, tzinfo=timezone.utc),
-    )
-
-    def unavailable(*, now):
-        raise RuntimeError("private reconciliation detail")
-
-    monkeypatch.setattr(
-        ds,
-        "reconcile_interrupted_security_lifecycle_automation",
-        unavailable,
-    )
-
-    result = ds.reconcile_interrupted_runtime_state(
-        now=datetime(2026, 6, 24, 12, 0, tzinfo=timezone.utc)
-    )
-
-    assert result["lifecycle_automation"] == {
-        "status": "unavailable",
-        "reason": "automation_scheduler_failed",
-    }
-    durable = read_security_lifecycle_automation_durable_status(profile_db)
-    assert durable["last_status"] == "failed"
-    assert durable["telemetry_status"] == "valid"
-    assert durable["active_incident"] == {
-        "case_failures": {},
-        "scheduler_failure": {"reason": "automation_scheduler_failed"},
-    }
-
-
-def test_startup_fallback_never_writes_a_foreign_blob_to_the_lifecycle_source(
-    tmp_path,
-    monkeypatch,
-):
-    profile_db = tmp_path / "profile_state.db"
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(profile_db))
-    monkeypatch.setenv("ARKSCOPE_MARKET_DB", str(tmp_path / "missing-market.db"))
-    monkeypatch.setattr(ds, "_SCHED_STATE", None)
-    state_store = ds._state_store()
-    state_store.record_attempt(
-        "security_lifecycle.automation",
-        datetime(2026, 6, 24, 10, 0, tzinfo=timezone.utc),
-    )
-
-    def unavailable(*, now):
-        assert now == datetime(2026, 6, 24, 12, 0, tzinfo=timezone.utc)
-        state_store.record_attempt(
-            "polygon_news",
-            datetime(2026, 6, 24, 10, 0, tzinfo=timezone.utc),
-        )
-        raise RuntimeError("private repair")
-
-    monkeypatch.setattr(
-        ds,
-        "reconcile_interrupted_security_lifecycle_automation",
-        unavailable,
-    )
-    monkeypatch.setattr(
-        ds,
-        "record_security_lifecycle_automation_reconciliation_failure",
-        lambda *, now: (_ for _ in ()).throw(RuntimeError("private telemetry")),
-    )
-
-    ds.reconcile_interrupted_runtime_state(
-        now=datetime(2026, 6, 24, 12, 0, tzinfo=timezone.utc)
-    )
-
-    lifecycle = state_store.get("security_lifecycle.automation")
-    assert lifecycle["last_status"] == "running"
-    assert lifecycle["last_result"] is None
-
-    fallback = state_store.get("polygon_news")
-    assert fallback["last_status"] == "failed"
-    assert fallback["last_result"] == {
-        "source": "polygon_news",
-        "status": "failed",
-        "error": (
-            "sidecar restarted before lifecycle automation reached "
-            "a terminal outcome"
-        ),
-        "last_attempt": "2026-06-24T10:00:00+0000",
-    }
 
 
 def test_v14a_status_snapshot_no_create_on_fresh_db(tmp_path, monkeypatch):

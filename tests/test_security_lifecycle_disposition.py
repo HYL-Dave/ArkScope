@@ -4,7 +4,6 @@ import hashlib
 import json
 import subprocess
 from pathlib import Path
-from typing import get_args
 
 import pytest
 
@@ -20,15 +19,6 @@ from src.security_lifecycle_disposition import (
 )
 from src.security_lifecycle_schema import AUTOMATION_BLOCKER_CODES
 from src.security_lifecycle_provider_diagnostics import LISTING_CHECK_NAMES, LISTING_PROVIDER_NAMES, LISTING_PROVIDER_ISSUES
-from src.service.security_lifecycle_automation_runtime import (
-    LIFECYCLE_AUTOMATION_STAGE_ORDER,
-    LifecycleAutomationStage,
-    LifecycleAutomationTrigger,
-    _LIFECYCLE_AUTOMATION_TRIGGERS,
-)
-from src.service.security_lifecycle_automation_scheduler import (
-    _REASONS as LIFECYCLE_AUTOMATION_FAILURE_REASONS,
-)
 
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -166,27 +156,16 @@ def _vocabulary_mismatches(
 
 def test_backend_and_frontend_lifecycle_vocabularies_have_exact_parity():
     backend = {
-        "automation_stages": frozenset(get_args(LifecycleAutomationStage)),
-        "failure_reasons": frozenset(LIFECYCLE_AUTOMATION_FAILURE_REASONS),
         "disposition_reasons": frozenset(LIFECYCLE_DISPOSITION_REASONS),
         "disposition_values": frozenset(LIFECYCLE_DISPOSITIONS),
         "queue_buckets": frozenset(LIFECYCLE_QUEUE_BUCKETS),
         "blocker_codes": frozenset(AUTOMATION_BLOCKER_CODES),
-        "automation_triggers": frozenset(get_args(LifecycleAutomationTrigger)),
         "source_family_states": frozenset(SOURCE_FAMILY_STATES),
         "listing_checks": LISTING_CHECK_NAMES, "listing_providers": LISTING_PROVIDER_NAMES, "listing_issues": LISTING_PROVIDER_ISSUES,
     }
     frontend_authorities = _typescript_compiler_authorities(
         _FRONTEND_API_SOURCE,
         {
-            "automation_stages": {
-                "kind": "type",
-                "name": "SecurityLifecycleAutomationStage",
-            },
-            "failure_reasons": {
-                "kind": "type",
-                "name": "SecurityLifecycleAutomationFailureReason",
-            },
             "disposition_reasons": {
                 "kind": "type",
                 "name": "SecurityLifecycleDispositionReason",
@@ -203,25 +182,9 @@ def test_backend_and_frontend_lifecycle_vocabularies_have_exact_parity():
                 "kind": "type",
                 "name": "SecurityLifecycleAutomationBlockerCode",
             },
-            "automation_triggers": {
-                "kind": "type",
-                "name": "SecurityLifecycleAutomationTrigger",
-            },
             "source_family_states": {
                 "kind": "type",
                 "name": "SecurityLifecycleSourceFamilyState",
-            },
-            "automation_stages_runtime": {
-                "kind": "array",
-                "name": "AUTOMATION_STAGES",
-            },
-            "failure_reasons_runtime": {
-                "kind": "array",
-                "name": "AUTOMATION_REASONS",
-            },
-            "automation_triggers_runtime": {
-                "kind": "array",
-                "name": "AUTOMATION_TRIGGERS",
             },
         },
     )
@@ -235,26 +198,6 @@ def test_backend_and_frontend_lifecycle_vocabularies_have_exact_parity():
     ))
     frontend = {name: frontend_authorities[name] for name in backend}
 
-    assert backend["automation_stages"] == frozenset(
-        LIFECYCLE_AUTOMATION_STAGE_ORDER
-    )
-    assert backend["automation_stages"] == frontend["automation_stages"]
-    assert (
-        frontend["automation_stages"]
-        == frontend_authorities["automation_stages_runtime"]
-    )
-    assert backend["failure_reasons"] == frontend["failure_reasons"]
-    assert (
-        frontend["failure_reasons"]
-        == frontend_authorities["failure_reasons_runtime"]
-    )
-    assert backend["automation_triggers"] == frozenset(
-        _LIFECYCLE_AUTOMATION_TRIGGERS
-    )
-    assert (
-        frontend["automation_triggers"]
-        == frontend_authorities["automation_triggers_runtime"]
-    )
     assert backend == frontend, _vocabulary_mismatches(backend, frontend)
 
 

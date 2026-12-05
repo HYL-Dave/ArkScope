@@ -1150,6 +1150,6 @@ def test_transport_closes_injected_session_and_every_response():
     assert session.closed is True
 
 
-def test_shadow_transport_is_not_imported_by_scheduler():
-    source = Path("src/service/security_lifecycle_automation_scheduler.py").read_text()
+def test_census_transport_is_not_imported_by_the_background_data_scheduler():
+    source = Path("src/service/data_scheduler.py").read_text()
     assert "lifecycle_provider_census_transport" not in source

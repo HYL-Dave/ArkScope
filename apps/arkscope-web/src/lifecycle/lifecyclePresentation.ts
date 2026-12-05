@@ -93,6 +93,7 @@ export function lifecycleDispositionReasonLabel(
   const copy = lifecycleCopy(locale).dispositionReasons;
   return closedLifecycleLabel<SecurityLifecycleDispositionReason>(value, {
     awaiting_initial_automation: copy.awaitingInitialAutomation,
+    archived_filing: copy.archivedFiling,
     automation_running: copy.automationRunning,
     waiting_effective_date: copy.waitingEffectiveDate,
     waiting_market_confirmation: copy.waitingMarketConfirmation,

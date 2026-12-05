@@ -4,22 +4,14 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  Play,
   RefreshCw,
 } from "lucide-react";
 import {
   DEFAULT_PRICE_LOOKBACK_DAYS,
-  getSecurityLifecycleAutomationStatus,
   getMarketDataStatus,
   listSecurityLifecycleCases,
   getTradingDayCoverage,
-  runDueSecurityLifecycleAutomation,
-  updateSecurityLifecycleAutomationConfig,
   type MarketDataStatus,
-  type SecurityLifecycleAutomationConfig,
-  type SecurityLifecycleAutomationSchedulerStatus,
-  type SecurityLifecycleAutomationStage,
-  type SecurityLifecycleAutomationStatusResponse,
   type SecurityLifecycleCaseListResponse,
   type TradingDayCoverage,
   type TradingDayRow,
@@ -52,39 +44,6 @@ import { FinancialCoverageSection } from "./FinancialCoverageSection";
 
 export function shortTs(iso: string | null | undefined): string {
   return formatSystemTimestamp(iso);
-}
-
-function lifecycleAutomationStageLabel(
-  stage: SecurityLifecycleAutomationStage,
-  t: SettingsT,
-): string {
-  switch (stage) {
-    case "preparing": return t(($) => $.dataStorage.lifecycle.automation.stages.preparing);
-    case "sec": return t(($) => $.dataStorage.lifecycle.automation.stages.sec);
-    case "listing": return t(($) => $.dataStorage.lifecycle.automation.stages.listing);
-    case "ibkr": return t(($) => $.dataStorage.lifecycle.automation.stages.ibkr);
-    case "evaluate": return t(($) => $.dataStorage.lifecycle.automation.stages.evaluate);
-    case "persist": return t(($) => $.dataStorage.lifecycle.automation.stages.persist);
-    case "approve": return t(($) => $.dataStorage.lifecycle.automation.stages.approve);
-    case "finalize": return t(($) => $.dataStorage.lifecycle.automation.stages.finalize);
-  }
-}
-
-function lifecycleAutomationStateLabel(
-  status: SecurityLifecycleAutomationSchedulerStatus | "absent" | "invalid",
-  t: SettingsT,
-): string {
-  switch (status) {
-    case "running": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.running);
-    case "failed": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.failed);
-    case "succeeded": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.succeeded);
-    case "partial": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.partial);
-    case "unavailable": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.unavailable);
-    case "not_installed": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.not_installed);
-    case "skipped": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.skipped);
-    case "absent": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.absent);
-    case "invalid": return t(($) => $.dataStorage.lifecycle.automation.stateLabels.invalid);
-  }
 }
 
 function coverageDeveloperDiagnostics(coverage: TradingDayCoverage): string[] {
@@ -220,11 +179,6 @@ function SecurityLifecyclePanel({
   });
   const [err, setErr] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  const [automation, setAutomation] = useState<SecurityLifecycleAutomationStatusResponse | null>(null);
-  const [automationErr, setAutomationErr] = useState<Error | null>(null);
-  const [automationBusy, setAutomationBusy] = useState<"config" | "run" | null>(null);
-  const [automationPollRevision, setAutomationPollRevision] = useState(0);
-  const automationRequestRef = useRef(0);
   const load = useCallback(async (force = false) => {
     setBusy(true);
     const result = await settingsReadCache.load(
@@ -247,91 +201,7 @@ function SecurityLifecyclePanel({
     "security_lifecycle",
     () => { void load(false); },
   ), [load, settingsReadCache]);
-  const loadAutomation = useCallback(async () => {
-    const request = ++automationRequestRef.current;
-    try {
-      const value = await getSecurityLifecycleAutomationStatus();
-      if (request !== automationRequestRef.current) return null;
-      setAutomation(value);
-      setAutomationErr(null);
-      return value;
-    } catch (error) {
-      if (request !== automationRequestRef.current) return null;
-      setAutomationErr(error instanceof Error ? error : new Error(String(error)));
-      return null;
-    } finally {
-      if (request === automationRequestRef.current) {
-        setAutomationPollRevision((current) => current + 1);
-      }
-    }
-  }, []);
-  useEffect(() => {
-    void loadAutomation();
-  }, [loadAutomation]);
-  const automationRunning = automation?.last_status === "running"
-    || Boolean(automation?.current_progress.length);
-  useEffect(() => {
-    if (!automationRunning) return undefined;
-    const timer = window.setTimeout(() => { void loadAutomation(); }, 1_000);
-    return () => window.clearTimeout(timer);
-  }, [automationRunning, automation, automationPollRevision, loadAutomation]);
-
-  const saveAutomationConfig = async (next: SecurityLifecycleAutomationConfig) => {
-    if (automationBusy || automationRunning || automation?.config_status !== "valid") return;
-    setAutomationBusy("config");
-    setAutomationErr(null);
-    try {
-      const response = await updateSecurityLifecycleAutomationConfig(next);
-      setAutomation((current) => current ? { ...current, ...response } : current);
-      await loadAutomation();
-    } catch (error) {
-      setAutomationErr(error instanceof Error ? error : new Error(String(error)));
-    } finally {
-      setAutomationBusy(null);
-    }
-  };
-  const runDueAutomation = async () => {
-    if (automationBusy || automationRunning || automation?.config_status !== "valid") return;
-    setAutomationBusy("run");
-    setAutomationErr(null);
-    try {
-      await runDueSecurityLifecycleAutomation();
-      await loadAutomation();
-    } catch (error) {
-      setAutomationErr(error instanceof Error ? error : new Error(String(error)));
-    } finally {
-      setAutomationBusy(null);
-    }
-  };
   const errorPresentation = err ? settingsErrorPresentation(err, t, commonT) : null;
-  const automationErrorPresentation = automationErr
-    ? settingsErrorPresentation(automationErr, t, commonT)
-    : null;
-  const config = automation?.config_status === "valid" ? automation.config : null;
-  const automationDisabled = !config || automationBusy !== null || automationRunning;
-  const currentProgress = automation?.current_progress[0] ?? null;
-  const incidentCaseCount = automation
-    ? Object.keys(automation.active_incident?.case_failures ?? {}).length
-    : 0;
-  const schedulerIncident = Boolean(automation?.active_incident?.scheduler_failure);
-  const telemetryInvalid = automation?.telemetry_status === "invalid";
-  const lastAttemptProblem = automation?.last_status === "failed"
-    || automation?.last_status === "unavailable"
-    || automation?.last_status === "not_installed"
-    || automation?.last_status === "skipped"
-    ? automation.last_status
-    : null;
-  const showRuntimeStatus = schedulerIncident || incidentCaseCount > 0
-    || automationRunning || telemetryInvalid || lastAttemptProblem;
-  const scheduleState = automation?.schedule.status ?? "invalid";
-  const scheduleLabel = scheduleState === "scheduled"
-    ? t(($) => $.dataStorage.lifecycle.automation.scheduleLabels.scheduled)
-    : scheduleState === "due"
-      ? t(($) => $.dataStorage.lifecycle.automation.scheduleLabels.due)
-      : scheduleState === "disabled"
-        ? t(($) => $.dataStorage.lifecycle.automation.scheduleLabels.disabled)
-        : t(($) => $.dataStorage.lifecycle.automation.scheduleLabels.invalid);
-
   return (
     <div className="lifecycle-settings">
       <div className="lifecycle-settings-header">
@@ -350,204 +220,23 @@ function SecurityLifecyclePanel({
             tone="ghost"
             label={t(($) => $.actions.refreshStatus)}
             icon={<RefreshCw size={15} />}
-            onClick={() => void Promise.all([load(true), loadAutomation()])}
+            onClick={() => void load(true)}
             disabled={busy}
           />
-          <Button
-            className="lifecycle-automation-run"
-            size="compact"
-            tone="secondary"
-            icon={<Play size={15} />}
-            busy={automationBusy === "run"}
-            disabled={automationDisabled}
-            onClick={() => void runDueAutomation()}
-          >
-            {automationBusy === "run"
-              ? t(($) => $.dataStorage.lifecycle.automation.runningCommand)
-              : t(($) => $.dataStorage.lifecycle.automation.runDue)}
-          </Button>
         </div>
       </div>
       {errorPresentation ? (
         <div className="errorbox"><p className="muted">{errorPresentation.message}</p></div>
       ) : null}
-      {automationErrorPresentation ? (
-        <div className="errorbox"><p className="muted">{automationErrorPresentation.message}</p></div>
-      ) : null}
       {developerMode ? (
         <DeveloperDiagnostics diagnostics={[errorPresentation?.diagnostic]} t={t} />
       ) : null}
-      <section className="lifecycle-automation-settings" aria-labelledby="lifecycle-automation-title">
-        <h3 id="lifecycle-automation-title">
-          {t(($) => $.dataStorage.lifecycle.automation.title)}
-        </h3>
-        {!automation ? (
-          <p className="muted tiny">{t(($) => $.dataStorage.loading)}</p>
-        ) : (
-          <>
-            <dl className="ds-kv lifecycle-automation-status">
-              <dt>{t(($) => $.dataStorage.lifecycle.automation.schedule)}</dt>
-              <dd>
-                <strong data-automation-schedule={scheduleState}>{scheduleLabel}</strong>
-              </dd>
-              <dt>{t(($) => $.dataStorage.lifecycle.automation.nextScheduled)}</dt>
-              <dd>{automation.schedule.next_scheduled_at
-                ? shortTs(automation.schedule.next_scheduled_at)
-                : t(($) => $.dataStorage.lifecycle.automation.notScheduled)}</dd>
-              {showRuntimeStatus ? (
-                <>
-                  <dt>{t(($) => $.dataStorage.lifecycle.automation.state)}</dt>
-                  <dd className="lifecycle-automation-notices">
-                    {schedulerIncident ? (
-                      <strong data-automation-state="incident">
-                        {t(($) => $.dataStorage.lifecycle.automation.incidentScheduler)}
-                      </strong>
-                    ) : null}
-                    {incidentCaseCount > 0 ? (
-                      <strong data-automation-state="incident">
-                        {incidentCaseCount === 1
-                          ? t(($) => $.dataStorage.lifecycle.automation.incidentCases_one, {
-                            count: incidentCaseCount,
-                          })
-                          : t(($) => $.dataStorage.lifecycle.automation.incidentCases_other, {
-                            count: incidentCaseCount,
-                          })}
-                      </strong>
-                    ) : null}
-                    {automationRunning ? (
-                      <strong data-automation-state="running">
-                        {lifecycleAutomationStateLabel("running", t)}
-                      </strong>
-                    ) : null}
-                    {telemetryInvalid ? (
-                      <strong data-automation-state="invalid">
-                        {lifecycleAutomationStateLabel("invalid", t)}
-                      </strong>
-                    ) : null}
-                    {lastAttemptProblem && !automationRunning && !schedulerIncident
-                      && incidentCaseCount === 0 && !telemetryInvalid ? (
-                        <strong data-automation-state={lastAttemptProblem}>
-                          {lifecycleAutomationStateLabel(lastAttemptProblem, t)}
-                        </strong>
-                      ) : null}
-                  </dd>
-                </>
-              ) : null}
-              {currentProgress?.current_stage ? (
-                <>
-                  <dt>{t(($) => $.dataStorage.lifecycle.automation.currentStage)}</dt>
-                  <dd>{lifecycleAutomationStageLabel(currentProgress.current_stage, t)}</dd>
-                </>
-              ) : null}
-              <dt>{t(($) => $.dataStorage.lifecycle.automation.lastResult)}</dt>
-              <dd>{automation.last_result
-                ? t(($) => $.dataStorage.lifecycle.automation.resultSummary, {
-                  processed: automation.last_result.processed,
-                  accepted: automation.last_result.accepted,
-                  drafted: automation.last_result.drafted,
-                  blocked: automation.last_result.blocked,
-                  failed: automation.last_result.failed,
-                })
-                : t(($) => $.dataStorage.lifecycle.automation.noResult)}</dd>
-              <dt>{t(($) => $.dataStorage.lifecycle.automation.lastAttempt)}</dt>
-              <dd>{automation.schedule.last_attempt_at
-                ? shortTs(automation.schedule.last_attempt_at)
-                : t(($) => $.dataStorage.lifecycle.automation.notScheduled)}</dd>
-            </dl>
-
-            <div
-              className="lifecycle-automation-controls"
-              data-testid="lifecycle-automation-controls"
-            >
-              {config ? (
-                <>
-                  <fieldset
-                    className="lifecycle-automation-mode"
-                    role="radiogroup"
-                    aria-label={t(($) => $.dataStorage.lifecycle.automation.mode)}
-                  >
-                    <legend>{t(($) => $.dataStorage.lifecycle.automation.mode)}</legend>
-                    <div className="lifecycle-automation-modes">
-                      {([
-                        ["off", t(($) => $.dataStorage.lifecycle.automation.modes.off)],
-                        ["check_only", t(($) => $.dataStorage.lifecycle.automation.modes.check_only)],
-                        ["automatic", t(($) => $.dataStorage.lifecycle.automation.modes.automatic)],
-                      ] as const).map(([mode, label]) => (
-                        <label key={mode}>
-                          <input
-                            type="radio"
-                            name="lifecycle-automation-mode"
-                            value={mode}
-                            checked={mode === (!config.enabled ? "off" : config.apply_profile_transitions ? "automatic" : "check_only")}
-                            disabled={automationDisabled}
-                            onClick={() => {
-                              // An already-checked Off radio does not emit onChange.
-                              if (mode === "off" && !config.enabled && config.apply_profile_transitions) {
-                                void saveAutomationConfig({
-                                  ...config,
-                                  enabled: false,
-                                  apply_profile_transitions: false,
-                                });
-                              }
-                            }}
-                            onChange={() => void saveAutomationConfig({
-                              ...config,
-                              enabled: mode !== "off",
-                              apply_profile_transitions: mode === "automatic",
-                            })}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  {!config.enabled && config.apply_profile_transitions ? (
-                    <p className="warn-text tiny" role="status" data-automation-state="legacy_conflict">
-                      {t(($) => $.dataStorage.lifecycle.automation.legacyConflict)}
-                    </p>
-                  ) : null}
-                  <details className="lifecycle-automation-advanced">
-                    <summary>{t(($) => $.dataStorage.lifecycle.automation.advancedSettings)}</summary>
-                    <div className="lifecycle-automation-fields">
-                      <label className="lifecycle-automation-field">
-                        <span>{t(($) => $.dataStorage.lifecycle.automation.interval)}</span>
-                        <select
-                          aria-label={t(($) => $.dataStorage.lifecycle.automation.interval)}
-                          value={config.interval_minutes}
-                          disabled={automationDisabled}
-                          onChange={(event) => void saveAutomationConfig({
-                            ...config,
-                            interval_minutes: Number(event.target.value),
-                          })}
-                        >
-                          {Array.from(new Set([5, 15, 30, 60, 360, 1440, config.interval_minutes]))
-                            .sort((a, b) => a - b).map((minutes) => (
-                            <option value={minutes} key={minutes}>
-                              {t(($) => $.dataStorage.lifecycle.automation.intervalMinutes, {
-                                count: minutes,
-                              })}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  </details>
-                </>
-              ) : (
-                <p className="errorbox lifecycle-automation-invalid">
-                  {t(($) => $.dataStorage.lifecycle.automation.invalidConfig)}
-                </p>
-              )}
-            </div>
-          </>
-        )}
-      </section>
       <details className="lifecycle-settings-diagnostics">
         <summary>{t(($) => $.dataStorage.lifecycle.summary.diagnostics)}</summary>
         {!snapshot ? (
           <p className="muted tiny">{t(($) => $.dataStorage.loading)}</p>
         ) : (
-          <dl className="ds-kv lifecycle-automation-status">
+          <dl className="ds-kv lifecycle-settings-counts">
             <dt>{t(($) => $.dataStorage.lifecycle.summary.activeCases)}</dt>
             <dd>{snapshot.count.toLocaleString()}</dd>
             <dt>{t(($) => $.dataStorage.lifecycle.summary.sourceMissing)}</dt>

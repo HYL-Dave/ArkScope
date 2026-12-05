@@ -20,7 +20,7 @@ def client(c, monkeypatch):
     def denied(*args, **kwargs):
         raise AssertionError("no_write_command_on_read")
     monkeypatch.setattr(routes, "require_db_write", denied)
-    monkeypatch.setattr(routes, "require_profile_state_write", denied)
+    monkeypatch.setattr("src.api.permissions.require_profile_state_write", denied)
     return TestClient(app), service
 
 

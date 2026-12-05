@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 import re
-import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,8 +11,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictBool,
-    StrictInt,
     field_validator,
     model_validator,
 )
@@ -21,12 +18,10 @@ from pydantic import (
 from src.api.dependencies import (
     get_security_lifecycle_read_service,
     get_security_lifecycle_store,
-    get_profile_store,
 )
-from src.api.permissions import require_db_write, require_profile_state_write
+from src.api.permissions import require_db_write
 from src.security_lifecycle_disposition import LIFECYCLE_QUEUE_BUCKETS
 from src.security_lifecycle_population import LifecyclePopulationUnavailable
-from src.security_lifecycle_sec_admission import SEC_ADMISSION_STATES
 from src.security_lifecycle_investigation import (
     LifecycleStoreUnavailable,
     LifecycleWritesUnavailable,
@@ -34,33 +29,10 @@ from src.security_lifecycle_investigation import (
     canonical_assessment_decimal,
     observation_fingerprint,
     project_action_proposal,
-)
-from src.security_lifecycle_manual_evidence import (
-    add_manual_evidence,
-    canonical_manual_https_url,
-)
-from src.profile_state import ProfileStateStore
-from src.service.security_lifecycle_automation_config import (
-    SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS,
-    SecurityLifecycleAutomationConfig,
-    SecurityLifecycleAutomationConfigState,
-    calculate_security_lifecycle_automation_schedule,
-    parse_security_lifecycle_automation_config,
-    serialize_security_lifecycle_automation_config,
-)
-from src.service.security_lifecycle_automation_runtime import (
-    lifecycle_automation_progress_registry,
-)
-from src.service.security_lifecycle_automation_scheduler import (
-    dispatch_and_record_security_lifecycle_automation,
-    read_security_lifecycle_automation_durable_status,
-)
-from src.service.ticker_identity_scheduler import (
-    AutomationTransitionMutationAuthorityUnavailable,
+    require_reviewable_case,
 )
 from src.tools.security_lifecycle_tools import (
     SecurityLifecycleReadService,
-    project_security_lifecycle_case_detail,
 )
 
 
@@ -69,18 +41,6 @@ router = APIRouter(prefix="/security-lifecycle", tags=["security-lifecycle"])
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
-        "+00:00", "Z"
-    )
-
-
-def _automation_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _status_time(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
         "+00:00", "Z"
     )
 
@@ -107,34 +67,6 @@ def _case_identity(case: dict) -> dict[str, str]:
         "source_ref": str(case["source_ref"]),
         "ticker": str(case["ticker"]),
     }
-
-
-class ManualEvidenceRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    text: str | None = Field(default=None, max_length=16000)
-    url: str | None = Field(default=None, max_length=1000)
-
-    @field_validator("text")
-    @classmethod
-    def validate_text(cls, value):
-        return _request_text(value, name="manual_text", required=value is not None)
-
-    @field_validator("url")
-    @classmethod
-    def validate_url(cls, value):
-        if value is None:
-            return None
-        try:
-            return canonical_manual_https_url(value)
-        except ValueError as exc:
-            raise ValueError("manual_url") from exc
-
-    @model_validator(mode="after")
-    def validate_shape(self):
-        if (self.text is None) == (self.url is None):
-            raise ValueError("manual_evidence_shape")
-        return self
 
 
 class CitationRequest(BaseModel):
@@ -273,22 +205,6 @@ class AcknowledgementRequest(BaseModel):
         return _request_text(value, name="note", required=False)
 
 
-class LifecycleAutomationConfigRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    enabled: StrictBool
-    interval_minutes: StrictInt = Field(ge=5, le=10_080)
-    batch_limit: StrictInt
-    apply_profile_transitions: StrictBool
-
-    @field_validator("batch_limit")
-    @classmethod
-    def validate_batch_limit(cls, value):
-        if value not in {1, 2}:
-            raise ValueError("batch_limit")
-        return value
-
-
 def _store_error(exc: LifecycleStoreUnavailable) -> HTTPException:
     return HTTPException(
         status_code=503,
@@ -309,217 +225,11 @@ def _invalid(exc: ValueError) -> HTTPException:
 
 
 def _case_fingerprint(case: dict) -> str:
+    require_reviewable_case(case)
     observation = case.get("observation")
     if observation is None:
         raise ValueError("source_observation_missing")
     return observation_fingerprint(observation)
-
-
-def _automation_config_state(
-    store: ProfileStateStore,
-) -> SecurityLifecycleAutomationConfigState:
-    return parse_security_lifecycle_automation_config(
-        store.get_settings_snapshot(
-            SECURITY_LIFECYCLE_AUTOMATION_SETTING_KEYS
-        )
-    )
-
-
-def _automation_config_envelope(
-    state: SecurityLifecycleAutomationConfigState,
-) -> dict[str, object]:
-    if state.config is None:
-        return {
-            "config_status": "invalid",
-            "config": None,
-            "invalid_keys": list(state.invalid_keys),
-        }
-    config = state.config
-    return {
-        "config_status": "valid",
-        "config": {
-            "enabled": config.enabled,
-            "interval_minutes": config.interval_minutes,
-            "batch_limit": config.batch_limit,
-            "apply_profile_transitions": config.apply_profile_transitions,
-        },
-    }
-
-
-def _automation_status_envelope(
-    state: SecurityLifecycleAutomationConfigState,
-    *,
-    profile_path: str,
-) -> dict[str, object]:
-    envelope = _automation_config_envelope(state)
-    durable = read_security_lifecycle_automation_durable_status(profile_path)
-    config = state.config
-    schedule_status = "invalid"
-    last_attempt_at = durable["last_attempt"]
-    next_scheduled_at = None
-    if config is not None:
-        schedule = calculate_security_lifecycle_automation_schedule(
-            last_attempt=durable["last_attempt"],
-            interval_minutes=config.interval_minutes,
-            now=_automation_now(),
-        )
-        last_attempt_at = _status_time(schedule.last_attempt_at)
-        next_scheduled_at = _status_time(schedule.next_scheduled_at)
-        if schedule.valid:
-            schedule_status = (
-                "disabled"
-                if not config.enabled
-                else "due"
-                if schedule.due
-                else "scheduled"
-            )
-            if not config.enabled:
-                next_scheduled_at = None
-
-    current_progress = [
-        {
-            "trigger": row.trigger,
-            "request_id": row.request_id,
-            "case_id": row.case_id,
-            "started_at": _status_time(row.started_at),
-            "current_stage": row.current_stage,
-            "completed_stages": list(row.completed_stages),
-            "skipped_stages": list(row.skipped_stages),
-        }
-        for row in lifecycle_automation_progress_registry().snapshot()
-    ]
-    return {
-        **envelope,
-        "schedule": {
-            "status": schedule_status,
-            "last_attempt_at": last_attempt_at,
-            "next_scheduled_at": next_scheduled_at,
-        },
-        "telemetry_status": durable["telemetry_status"],
-        "last_status": durable["last_status"],
-        "last_result": durable["latest_result"],
-        "active_incident": durable["active_incident"],
-        "latest_failed_runs": durable["latest_failed_runs"],
-        "current_progress": current_progress,
-    }
-
-
-def _valid_automation_config(
-    store: ProfileStateStore,
-) -> SecurityLifecycleAutomationConfig:
-    try:
-        state = _automation_config_state(store)
-    except (OSError, sqlite3.Error):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "security_lifecycle_profile_store_unavailable",
-                "store": "profile",
-            },
-        ) from None
-    if state.config is None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "automation_config_invalid",
-                "invalid_keys": list(state.invalid_keys),
-            },
-        )
-    return state.config
-
-
-def _live_transition_mutation_authority(
-    store: ProfileStateStore,
-):
-    def allowed() -> bool:
-        try:
-            return _automation_config_state(
-                store
-            ).effective_apply_profile_transitions
-        except AutomationTransitionMutationAuthorityUnavailable:
-            raise
-        except Exception as exc:
-            raise AutomationTransitionMutationAuthorityUnavailable() from exc
-
-    return allowed
-
-
-def _dispatch_automation(
-    *,
-    config_store: ProfileStateStore,
-) -> dict[str, object]:
-    config = _valid_automation_config(config_store)
-    run_kwargs: dict[str, object] = {
-        "limit": config.batch_limit,
-        "transition_mutation_allowed": _live_transition_mutation_authority(
-            config_store
-        ),
-        "trigger": "manual_due",
-    }
-    dispatched = dispatch_and_record_security_lifecycle_automation(**run_kwargs)
-    result: dict[str, object] = {
-        "scope": "due",
-        "status": dispatched["status"],
-    }
-    reason = dispatched.get("reason")
-    if reason is not None:
-        result["reason"] = reason
-    request_id = dispatched.get("request_id")
-    if request_id is not None:
-        result["request_id"] = request_id
-    return result
-
-
-@router.get("/automation")
-def get_automation_config(
-    store: ProfileStateStore = Depends(get_profile_store),
-):
-    try:
-        return _automation_status_envelope(
-            _automation_config_state(store),
-            profile_path=store.db_path,
-        )
-    except (OSError, sqlite3.Error, ValueError):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "security_lifecycle_profile_store_unavailable",
-                "store": "profile",
-            },
-        ) from None
-
-
-@router.put("/automation")
-def put_automation_config(
-    body: LifecycleAutomationConfigRequest,
-    store: ProfileStateStore = Depends(get_profile_store),
-):
-    config = SecurityLifecycleAutomationConfig(**body.model_dump())
-    require_profile_state_write(
-        "security_lifecycle_automation_config_update",
-        body.model_dump(),
-    )
-    try:
-        store.update_settings(
-            serialize_security_lifecycle_automation_config(config)
-        )
-        return _automation_config_envelope(_automation_config_state(store))
-    except (OSError, sqlite3.Error):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "security_lifecycle_profile_store_unavailable",
-                "store": "profile",
-            },
-        ) from None
-
-
-@router.post("/automation/run")
-def run_due_automation(
-    config_store: ProfileStateStore = Depends(get_profile_store),
-):
-    require_db_write("security_lifecycle_run_automation", {"scope": "due"})
-    return _dispatch_automation(config_store=config_store)
 
 
 @router.get("/reviews")
@@ -577,30 +287,6 @@ def list_cases(
         raise _invalid(exc) from None
 
 
-@router.get("/candidates")
-def list_sec_candidates(
-    admission_state: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=200),
-    service: SecurityLifecycleReadService = Depends(
-        get_security_lifecycle_read_service
-    ),
-):
-    try:
-        if (
-            admission_state is not None
-            and admission_state not in SEC_ADMISSION_STATES
-        ):
-            raise ValueError("admission_state")
-        return service.list_sec_candidates(
-            admission_state=admission_state,
-            limit=limit,
-        )
-    except LifecycleStoreUnavailable as exc:
-        raise _store_error(exc) from None
-    except ValueError as exc:
-        raise _invalid(exc) from None
-
-
 @router.get("/cases/{case_id}")
 def get_case(
     case_id: str,
@@ -609,7 +295,7 @@ def get_case(
     ),
 ):
     try:
-        return project_security_lifecycle_case_detail(service.get_case(case_id))
+        return service.get_case_detail(case_id)
     except LifecycleStoreUnavailable as exc:
         raise _store_error(exc) from None
     except KeyError as exc:
@@ -629,37 +315,6 @@ def get_investigation(
         return store.get_investigation_run(run_id)
     except KeyError as exc:
         raise _not_found(exc) from None
-
-
-@router.post("/cases/{case_id}/evidence")
-def create_manual_evidence(
-    case_id: str,
-    body: ManualEvidenceRequest,
-    service: SecurityLifecycleReadService = Depends(
-        get_security_lifecycle_read_service
-    ),
-    store: SecurityLifecycleInvestigationStore = Depends(
-        get_security_lifecycle_store
-    ),
-):
-    try:
-        case = service.get_case(case_id)
-        require_db_write("security_lifecycle_add_evidence", {"case_id": case_id})
-        evidence_id = add_manual_evidence(
-            store=store,
-            case_id=case_id,
-            text=body.text,
-            url=body.url,
-            at=_utc_now(),
-            case_identity=_case_identity(case),
-        )
-        return {"evidence_id": evidence_id}
-    except LifecycleStoreUnavailable as exc:
-        raise _store_error(exc) from None
-    except KeyError as exc:
-        raise _not_found(exc) from None
-    except (LifecycleWritesUnavailable, ValueError) as exc:
-        raise _invalid(exc) from None
 
 
 @router.post("/cases/{case_id}/assessments")

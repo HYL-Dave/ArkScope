@@ -429,6 +429,7 @@ const explore = {
     },
     dispositionReasons: {
       awaitingInitialAutomation: "Waiting for the first automatic check",
+      archivedFiling: "Historical filing; no new check is scheduled",
       automationRunning: "Automatic check in progress",
       waitingEffectiveDate: "Waiting for the effective date",
       waitingMarketConfirmation: "Waiting for current market confirmation",
@@ -494,16 +495,8 @@ const explore = {
       structuredPrefix: "Structured details:",
       structuredSeparator: " · ",
     },
-    automationControl: {
-      title: "Automatic check",
-      runCase: "Run this case",
-      incident: "Automatic checking needs attention",
-      running: "Automatic checks in progress: {{count}}",
-    },
     actions: {
       refresh: "Refresh cases",
-      addText: "Add text evidence",
-      addUrl: "Add URL evidence",
       saveAssessment: "Save assessment draft",
       acceptAssessment: "Accept assessment",
       acknowledge: "Record insufficient evidence",
@@ -552,11 +545,8 @@ const explore = {
       transition: "Ticker tracking transition",
       automation: "Automation decision",
       auditDetails: "Audit details",
-      manualSupplement: "Supplemental evidence",
     },
     fields: {
-      manualText: "Manual evidence text",
-      manualUrl: "Manual evidence URL",
       conclusion: "Assessment conclusion",
       impact: "Investment impact",
       relevance: "Assessment relevance",

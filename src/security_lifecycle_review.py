@@ -15,6 +15,7 @@ from typing import Mapping
 from src.security_lifecycle_decision_policy import AUTOMATION_POLICY_VERSION, RULE_VERSIONS
 from src.security_lifecycle_investigation import (
     SecurityLifecycleInvestigationStore, assessment_fingerprint, case_id_for, observation_fingerprint,
+    require_reviewable_case,
 )
 from src.security_lifecycle_provider_authority import provider_transition_guard
 from src.security_lifecycle_provider_store import ProviderCheckStore, _instant
@@ -116,6 +117,7 @@ def _proposal_vetoes(store, *, case, assessment, kind):
 def prepare_on_connection(service, conn, *, case_id, assessment_id, options, web_read=None):
     store = SecurityLifecycleInvestigationStore(conn)
     case = store.get_case_identity(case_id)
+    require_reviewable_case(case)
     assessment = store.get_assessment(assessment_id)
     if assessment["case_id"] != case_id:
         raise ValueError("assessment_case_mismatch")
