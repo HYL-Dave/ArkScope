@@ -209,3 +209,11 @@ overwrite the whole profile/token store from a backup.
 Legacy retirement requires all users of that grant to pass acceptance, including
 the intentionally retained Web-search harness, or an explicit route retirement.
 No retirement date or automatic token conversion is introduced by this branch.
+
+**Open decision before retiring legacy sign-in:** Does the operator require
+verified numeric usage on the official ChatGPT card, or explicitly accept the
+current unverified notice and Manage usage link? Until that choice is recorded,
+do not retire legacy sign-in. If numbers are required, verify their source and
+scope before removal; an unavailable allowance is not zero. The hidden usage
+panel on an inactive legacy card does not answer this question and is not a
+reason to change the active credential.
