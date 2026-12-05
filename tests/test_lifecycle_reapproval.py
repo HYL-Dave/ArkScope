@@ -56,7 +56,7 @@ def test_no_new_web_investigation_or_runtime_settings_routes():
               if r.path.startswith(prefix) for method in r.methods}
     assert actual == {("GET", "/targets"), ("GET", "/actions"), ("GET", "/targets/{ticker}/providers"),
                       ("POST", "/targets/{ticker}/providers/check"), ("POST", "/targets/{ticker}/providers/prepare"),
-                      ("GET", "/targets/{ticker}/latest"), ("GET", "/runs/{run_id}"), ("GET", "/{run_id}")}
+                      ("GET", "/targets/{ticker}/latest")}
 
 
 def test_stale_receipt_cannot_be_relabelled_but_new_market_check_and_human_confirmation_work(tmp_path):

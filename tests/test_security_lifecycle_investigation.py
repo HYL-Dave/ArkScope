@@ -382,18 +382,23 @@ def test_accepting_assessment_requires_conclusion_citation_and_human_author(tmp_
         conn.close()
 
 
+def _archived_ack(store, case_id, *, reopened_at=None):
+    row = "slk_synthetic"
+    with store.conn:
+        store.conn.execute(
+            "INSERT INTO security_lifecycle_case_acknowledgements "
+            "(acknowledgement_id,case_id,reason,author,observation_fingerprint_sha256,evidence_set_sha256,"
+            "acknowledged_at,reopened_at) VALUES (?,?,'evidence_insufficient','human',?,?,?,?)",
+            (row, case_id, _FINGERPRINT, store._evidence_set_sha256(case_id), _AT, reopened_at),
+        )
+    return row
+
+
 def test_acknowledgement_becomes_stale_when_evidence_is_added(tmp_path):
     conn, store, case_id = _context(tmp_path)
     try:
         _manual_evidence(store, case_id)
-        acknowledgement = store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note="No conclusive successor evidence.",
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_AT,
-        )
+        acknowledgement = _archived_ack(store, case_id)
         before = store.project_case_state(
             case_id, observation_fingerprint_sha256=_FINGERPRINT
         )
@@ -415,14 +420,7 @@ def test_acknowledgement_becomes_stale_when_source_fingerprint_changes(tmp_path)
     conn, store, case_id = _context(tmp_path)
     try:
         _manual_evidence(store, case_id)
-        store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note=None,
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_AT,
-        )
+        _archived_ack(store, case_id)
         current = store.project_case_state(
             case_id, observation_fingerprint_sha256=_FINGERPRINT
         )
@@ -433,32 +431,6 @@ def test_acknowledgement_becomes_stale_when_source_fingerprint_changes(tmp_path)
         assert changed["workflow_state"] == "evidence_ready"
         assert changed["current_acknowledgement"] is None
         assert changed["acknowledgement_history"][0]["stale"] is True
-    finally:
-        conn.close()
-
-
-def test_acknowledgement_requires_manual_evidence_or_a_succeeded_run(tmp_path):
-    conn, store, case_id = _context(tmp_path)
-    try:
-        with pytest.raises(ValueError, match="investigation evidence"):
-            store.acknowledge_case(
-                case_id=case_id,
-                reason="evidence_insufficient",
-                note=None,
-                author="human",
-                observation_fingerprint_sha256=_FINGERPRINT,
-                at=_AT,
-            )
-        _manual_evidence(store, case_id)
-        acknowledgement_id = store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note=None,
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_AT,
-        )
-        assert acknowledgement_id.startswith("slk_")
     finally:
         conn.close()
 
@@ -925,25 +897,11 @@ def test_proposal_specs_match_persisted_automatic_proposals(tmp_path):
 
 
 @pytest.mark.parametrize("archived", (False, True))
-def test_explicit_reopen_restores_only_active_review_without_deleting_history(tmp_path, archived):
+def test_previously_reopened_acknowledgement_is_read_as_history(tmp_path, archived):
     conn, store, case_id = _review_case(tmp_path, archived=archived)
     try:
         _manual_evidence(store, case_id)
-        acknowledgement_id = store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note="Investigated but unresolved.",
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_AT,
-        )
-        if archived:
-            before = tuple(conn.iterdump())
-            with pytest.raises(ValueError, match="historical_case_read_only"):
-                store.reopen_acknowledgement(acknowledgement_id, at=_LATER)
-            assert tuple(conn.iterdump()) == before
-            return
-        store.reopen_acknowledgement(acknowledgement_id, at=_LATER)
+        _archived_ack(store, case_id, reopened_at=_LATER)
         state = store.project_case_state(
             case_id, observation_fingerprint_sha256=_FINGERPRINT
         )
@@ -954,48 +912,11 @@ def test_explicit_reopen_restores_only_active_review_without_deleting_history(tm
         conn.close()
 
 
-def test_failed_run_alone_cannot_acknowledge_a_case(tmp_path):
-    conn, store, case_id = _context(tmp_path)
-    try:
-        run_id = store.create_investigation_run(
-            case_id=case_id,
-            trigger="attended_user",
-            adapter="manual",
-            query_plan=[],
-            at=_AT,
-        )
-        store.start_investigation_run(run_id, at=_AT)
-        store.fail_investigation_run(
-            run_id,
-            failure_code="adapter_unavailable",
-            usage={},
-            at=_LATER,
-        )
-        with pytest.raises(ValueError, match="investigation evidence"):
-            store.acknowledge_case(
-                case_id=case_id,
-                reason="evidence_insufficient",
-                note=None,
-                author="human",
-                observation_fingerprint_sha256=_FINGERPRINT,
-                at=_LATER,
-            )
-    finally:
-        conn.close()
-
-
 def test_inconclusive_acknowledgement_leaves_no_assessment_or_proposal(tmp_path):
     conn, store, case_id = _context(tmp_path)
     try:
         _manual_evidence(store, case_id)
-        store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note=None,
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_AT,
-        )
+        _archived_ack(store, case_id)
         assert store.list_assessments(case_id) == []
         assert store.list_proposals(case_id) == []
         assert store.project_case_state(
@@ -1461,37 +1382,6 @@ def test_terminal_former_alpha_pick_proposes_stopping_active_collection(tmp_path
         conn.close()
 
 
-def test_successful_zero_result_run_can_support_inconclusive_acknowledgement(tmp_path):
-    conn, store, case_id = _context(tmp_path)
-    try:
-        run_id = store.create_investigation_run(
-            case_id=case_id,
-            trigger="attended_user",
-            adapter="manual",
-            query_plan=[],
-            at=_AT,
-        )
-        store.start_investigation_run(run_id, at=_AT)
-        store.succeed_investigation_run(
-            run_id,
-            result_count=0,
-            fetch_count=0,
-            usage={},
-            at=_LATER,
-        )
-        acknowledgement_id = store.acknowledge_case(
-            case_id=case_id,
-            reason="evidence_insufficient",
-            note="No public result found.",
-            author="human",
-            observation_fingerprint_sha256=_FINGERPRINT,
-            at=_LATER,
-        )
-        assert acknowledgement_id.startswith("slk_")
-    finally:
-        conn.close()
-
-
 @pytest.mark.parametrize("archived", (False, True))
 def test_unrelated_assessment_proposes_no_action_without_profile_mutation(tmp_path, archived):
     conn, store, case_id = _review_case(tmp_path, archived=archived)
@@ -1511,20 +1401,6 @@ def test_unrelated_assessment_proposes_no_action_without_profile_mutation(tmp_pa
             at=_LATER,
         )
         assert [item["action_type"] for item in result["proposals"]] == ["no_action"]
-        if archived:
-            before = tuple(conn.iterdump())
-            with pytest.raises(ValueError, match="historical_case_read_only"):
-                store.dismiss_proposal(result["proposals"][0]["proposal_id"], at=_LATER)
-            assert tuple(conn.iterdump()) == before
-            return
-        dismissed = store.dismiss_proposal(
-            result["proposals"][0]["proposal_id"],
-            at=_LATER,
-        )
-        assert dismissed["status"] == "dismissed"
-        assert dismissed["dismissed_at"] == _LATER
-        with pytest.raises(ValueError, match="proposal_not_proposed"):
-            store.dismiss_proposal(dismissed["proposal_id"], at=_LATER)
         assert sources == {"EA": ("manual_lists", "sa_alpha_picks_current")}
         assert conn.execute("SELECT COUNT(*) FROM security_lifecycle_action_proposals").fetchone()[0] == 1
     finally:

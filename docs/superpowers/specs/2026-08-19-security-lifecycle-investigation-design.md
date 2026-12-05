@@ -717,8 +717,8 @@ the bounds.
 The original case queue and its assessment, acknowledgement, and proposal commands
 are retired. Settings reads `GET /security-lifecycle/case-counts` for the two
 storage counts; the Universe review and manual provider-confirmation paths are
-separate. Existing investigations remain readable at
-`GET /security-lifecycle/investigations/{run_id}`. No historical data is removed.
+separate. The Universe view reads the latest archived investigation for a target at
+`GET /security-lifecycle/investigations/targets/{ticker}/latest`. Case audit history is retained.
 
 ### 6.2 Agent-facing tools
 

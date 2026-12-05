@@ -2931,21 +2931,6 @@ export type SecurityLifecycleTrackingSource =
   | "sa_alpha_picks_current"
   | "sa_alpha_picks_former"
   | "legacy_config_seed";
-export type SecurityLifecycleSecAdmissionState =
-  | "pending"
-  | "admitted"
-  | "screened_out"
-  | "needs_review";
-export type SecurityLifecycleSecAdmissionReason =
-  | "awaiting_regulator_screening"
-  | "direct_listing_item"
-  | "direct_identity_filing"
-  | "material_tracked_security_fact"
-  | "no_material_tracked_security_fact"
-  | "identity_binding_missing"
-  | "regulator_screening_incomplete"
-  | "regulator_monitor_only"
-  | "unknown_form";
 export type SecurityLifecycleProposalStatus = "proposed" | "dismissed";
 export type SecurityLifecycleProposalBlockReason =
   | "portfolio_position_open"
@@ -3040,14 +3025,6 @@ export type SecurityLifecycleListingStatus =
   | "inactive"
   | "not_found"
   | "unverified";
-export type SecurityLifecycleAutomationMode = "live" | "historical";
-export type SecurityLifecycleAutomationRunStatus =
-  | "queued"
-  | "running"
-  | "succeeded"
-  | "blocked"
-  | "failed"
-  | "cancelled";
 export type SecurityLifecycleAutomationBlockerCode =
   | "sec_identity_unconfigured"
   | "sec_governor_unavailable"
@@ -3218,15 +3195,6 @@ export type SecurityLifecycleAutomationNarrative =
   | "insufficientIdentityFacts"
   | "unknownRule";
 
-export interface SecurityLifecycleAcknowledgement {
-  acknowledgement_id: string;
-  reason: "evidence_insufficient";
-  note: string | null;
-  stale: boolean;
-  acknowledged_at: string;
-  reopened_at: string | null;
-}
-
 export interface SecurityLifecycleInvestigationRun {
   run_id: string;
   status: SecurityLifecycleInvestigationStatus;
@@ -3235,44 +3203,12 @@ export interface SecurityLifecycleInvestigationRun {
   created_at: string;
 }
 
-export interface SecurityLifecycleAutomationRun {
-  run_id: string;
-  case_id: string;
-  mode: SecurityLifecycleAutomationMode;
-  status: SecurityLifecycleAutomationRunStatus;
-  policy_version: string;
-  decision_tier: SecurityLifecycleDecisionTier | null;
-  action_readiness: SecurityLifecycleActionReadiness | null;
-  failure_code: string | null;
-  blockers: Array<{
-    blocker_code: SecurityLifecycleAutomationBlockerCode;
-    retryable: boolean;
-    operator_detail?: SecurityLifecycleAutomationOperatorDetail;
-  }>;
-  retry_at?: string | null;
-  started_at?: string | null;
-  finished_at?: string | null;
-  created_at: string;
-  updated_at?: string;
-  terminal_finalization_failure?: {
-    attempt_count: number;
-    code: "finalization_failed";
-    failed_at: string;
-    retry_not_before: string | null;
-  };
-}
-
 export interface SecurityLifecycleActionProposal {
   proposal_id: string;
   action_type: SecurityLifecycleProposalType;
   status: SecurityLifecycleProposalStatus;
   projected_block_reason: SecurityLifecycleProposalBlockReason | null;
   replacement_ticker: string | null;
-}
-
-export interface SecurityLifecycleSecAdmission {
-  state: SecurityLifecycleSecAdmissionState;
-  reason: SecurityLifecycleSecAdmissionReason;
 }
 
 export type TickerIdentityTransitionKind =
@@ -3455,32 +3391,6 @@ export interface TickerIdentityTransitionPreview {
   transition_kind: TickerIdentityTransitionKind | null;
 }
 
-export interface TickerIdentityTransitionState {
-  transition_id: string;
-  kind: TickerIdentityTransitionKind;
-  status: TickerIdentityTransitionStatus;
-  source_ticker: string;
-  successor_ticker: string | null;
-  execute_on: string;
-  approved_preview_sha256: string;
-  approved_preview: TickerIdentityTransitionPreview;
-  approval_authority: TickerIdentityTransitionApprovalAuthority;
-  automation_policy_version: string | null;
-  rule_id: string | null;
-  rule_version: string | null;
-  decision_provenance_sha256: string;
-  updated_at: string;
-  latest_attempt: {
-    status: "blocked" | "applied" | "already_applied" | "reversed";
-    block_reasons: string[];
-    attempted_at: string;
-  } | null;
-  reverse_readiness: TickerIdentityReverseReadiness | null;
-  activity_history: TickerIdentityTransitionActivity[];
-  activity_count: number;
-  unacknowledged_activity_count: number;
-}
-
 export interface TickerIdentityTransitionRecord {
   transition_id: string;
   kind: TickerIdentityTransitionKind;
@@ -3496,97 +3406,6 @@ export interface TickerIdentityTransitionAttemptResult {
   status: "blocked" | "applied" | "already_applied" | "reversed";
   block_reasons: string[];
   transition: TickerIdentityTransitionRecord;
-}
-
-export interface SecurityLifecycleCaseSummary {
-  case_id: string;
-  source: string;
-  source_ref: string;
-  ticker: string;
-  source_presence: SecurityLifecycleSourcePresence;
-  workflow_state: SecurityLifecycleWorkflowState;
-  issuer_name: string | null;
-  filing_date: string | null;
-  kinds: SecurityLifecycleObservationKind[];
-  current_assessment: SecurityLifecycleAssessment | null;
-  current_acknowledgement: SecurityLifecycleAcknowledgement | null;
-  active_sources: SecurityLifecycleTrackingSource[];
-  source_context: "available" | "unavailable";
-  components: Record<string, unknown>;
-  investigation_run_count: number;
-  automation_run_count: number;
-  automation_fact_count: number;
-  automation_tier: SecurityLifecycleDecisionTier | null;
-  action_readiness: SecurityLifecycleActionReadiness | null;
-  disposition: SecurityLifecycleDisposition;
-  queue_bucket: SecurityLifecycleQueueBucket;
-  disposition_reason: SecurityLifecycleDispositionReason;
-  disposition_as_of: string | null;
-  last_checked_at: string | null;
-  next_check_at: string | null;
-  source_family_status: Partial<
-    Record<SecurityLifecycleEvidenceSourceFamily, SecurityLifecycleSourceFamilyState>
-  >;
-  evidence_count: number;
-  assessment_count: number;
-  acknowledgement_count: number;
-  proposal_count: number;
-  sec_admission?: SecurityLifecycleSecAdmission | null;
-}
-
-export interface SecurityLifecyclePrimaryObservation {
-  ticker: string;
-  issuer_name: string;
-  filing_date: string;
-  filing_form: string;
-  filing_items: string[];
-  evidence_url: string;
-  kinds: SecurityLifecycleObservationKind[];
-}
-
-export interface SecurityLifecycleListingCorroboration {
-  listing_status: SecurityLifecycleListingStatus;
-  source_as_of: string;
-  provider_last_updated_utc: string | null;
-}
-
-export interface SecurityLifecycleCorroboration {
-  regulator: SecurityLifecycleSourceFamilyState | null;
-  nasdaq_trader: SecurityLifecycleListingCorroboration | null;
-  massive: SecurityLifecycleListingCorroboration | null;
-  eodhd?: SecurityLifecycleListingCorroboration | null;
-  ibkr: SecurityLifecycleSourceFamilyState | null;
-}
-
-export interface SecurityLifecycleCaseDetail {
-  case_id: string;
-  ticker: string;
-  source_presence: SecurityLifecycleSourcePresence;
-  workflow_state: SecurityLifecycleWorkflowState;
-  issuer_name: string | null;
-  filing_date: string | null;
-  kinds: SecurityLifecycleObservationKind[];
-  current_assessment: SecurityLifecycleAssessment | null;
-  current_acknowledgement: SecurityLifecycleAcknowledgement | null;
-  active_sources: SecurityLifecycleTrackingSource[];
-  source_context: "available" | "unavailable";
-  automation_tier: SecurityLifecycleDecisionTier | null;
-  action_readiness: SecurityLifecycleActionReadiness | null;
-  disposition: SecurityLifecycleDisposition;
-  queue_bucket: SecurityLifecycleQueueBucket;
-  disposition_reason: SecurityLifecycleDispositionReason;
-  disposition_as_of: string | null;
-  last_checked_at: string | null;
-  next_check_at: string | null;
-  source_family_status: Partial<
-    Record<SecurityLifecycleEvidenceSourceFamily, SecurityLifecycleSourceFamilyState>
-  >;
-  sec_admission: SecurityLifecycleSecAdmission | null;
-  observation: SecurityLifecyclePrimaryObservation | null;
-  corroboration: SecurityLifecycleCorroboration;
-  current_blockers?: SecurityLifecycleAutomationRun["blockers"];
-  proposals: SecurityLifecycleActionProposal[];
-  ticker_transition: TickerIdentityTransitionState | null;
 }
 
 function lifecycleCaseContractError(): never {
@@ -3658,10 +3477,6 @@ export async function latestInvestigation(ticker: string) {
   if (value === null) return null; const result = parseInvestigationRun(value);
   if (result.ticker !== ticker) return invalidCurrentPayload(); return result;
 }
-export async function getInvestigation(runId: string) {
-  const result = parseInvestigationRun(await getJSON<unknown>(`/security-lifecycle/investigations/runs/${encodeURIComponent(runId)}`));
-  if (result.run_id !== runId) return invalidCurrentPayload(); return result;
-}
 export async function getInvestigationProviders(ticker: string) {
   const result = parseInvestigationProviders(await getJSON<unknown>(`/security-lifecycle/investigations/targets/${encodeURIComponent(ticker)}/providers`));
   if (result.ticker !== ticker) throw new Error("investigation_payload_invalid"); return result;
@@ -3685,15 +3500,6 @@ export async function getSecurityLifecycleCaseCounts(): Promise<SecurityLifecycl
     data_integrity: { source_missing_count: lifecycleCaseCount(integrity.source_missing_count) },
   };
 }
-
-export function getSecurityLifecycleInvestigation(
-  runId: string,
-): Promise<SecurityLifecycleInvestigationRun> {
-  return getJSON<SecurityLifecycleInvestigationRun>(
-    `/security-lifecycle/investigations/${encodeURIComponent(runId)}`,
-  );
-}
-
 
 export interface TickerIdentityTransitionPreviewOptions {
   execute_on?: string;

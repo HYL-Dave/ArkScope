@@ -7,8 +7,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from src.api.dependencies import get_security_lifecycle_read_service, get_security_lifecycle_store
-from src.security_lifecycle_investigation import LifecycleStoreUnavailable, SecurityLifecycleInvestigationStore
+from src.api.dependencies import get_security_lifecycle_read_service
+from src.security_lifecycle_investigation import LifecycleStoreUnavailable
 from src.security_lifecycle_population import LifecyclePopulationUnavailable
 from src.tools.security_lifecycle_tools import SecurityLifecycleReadService
 
@@ -22,22 +22,6 @@ def _utc_now() -> str:
     )
 
 
-AssessmentOutcome = Literal[
-    "undetermined",
-    "listing_ended",
-    "venue_transfer",
-    "symbol_changed",
-    "acquisition_cash",
-    "acquisition_stock",
-    "acquisition_mixed",
-    "acquisition_terms_unknown",
-    "issuer_security_change",
-    "no_tracked_security_change",
-    "other",
-    "not_applicable",
-]
-
-
 def _store_error(exc: LifecycleStoreUnavailable) -> HTTPException:
     return HTTPException(
         status_code=503,
@@ -46,11 +30,6 @@ def _store_error(exc: LifecycleStoreUnavailable) -> HTTPException:
             "store": exc.store,
         },
     )
-
-
-def _not_found(exc: KeyError) -> HTTPException:
-    code = str(exc.args[0]) if exc.args else "security_lifecycle_not_found"
-    return HTTPException(status_code=404, detail={"code": code})
 
 
 @router.get("/reviews")
@@ -75,22 +54,14 @@ def case_counts(service: SecurityLifecycleReadService = Depends(get_security_lif
     """Settings counts use the same population and admission rules as the local case reader."""
     try:
         cases = service.list_cases(limit=1)
+        integrity = cases.get("data_integrity") if isinstance(cases, dict) else None
+        if not isinstance(integrity, dict):
+            raise ValueError("data_integrity")
+        count, missing = cases.get("count"), integrity.get("source_missing_count")
+        if any(type(n) is not int or n < 0 for n in (count, missing)):
+            raise ValueError("count")
     except LifecycleStoreUnavailable as exc:
         raise _store_error(exc) from None
-    return {
-        "count": cases["count"],
-        "data_integrity": {"source_missing_count": cases["data_integrity"]["source_missing_count"]},
-    }
-
-
-@router.get("/investigations/{run_id}")
-def get_investigation(
-    run_id: str,
-    store: SecurityLifecycleInvestigationStore = Depends(
-        get_security_lifecycle_store
-    ),
-):
-    try:
-        return store.get_investigation_run(run_id)
-    except KeyError as exc:
-        raise _not_found(exc) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail={"code": "lifecycle_case_counts_invalid"}) from None
+    return {"count": count, "data_integrity": {"source_missing_count": missing}}

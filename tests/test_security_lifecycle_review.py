@@ -649,7 +649,8 @@ def test_dismissed_required_proposal_is_not_offered_as_confirmable(tmp_path, tim
     with sqlite3.connect(c["profile"]) as conn:
         store = SecurityLifecycleInvestigationStore(conn)
         proposal = next(row for row in store.list_proposals(c["case_id"]) if row["action_type"] == "notify")
-        store.dismiss_proposal(proposal["proposal_id"], at=c["now"][0])
+        conn.execute("UPDATE security_lifecycle_action_proposals SET status='dismissed',dismissed_at=? WHERE proposal_id=?",
+                     (c["now"][0], proposal["proposal_id"]))
     before = rows(c)
     packet = prepare(c)
     assert packet["ready"] is False

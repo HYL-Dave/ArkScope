@@ -247,7 +247,6 @@ def create_app(*, article_review_application=_AUTO_REVIEW) -> FastAPI:
     app.include_router(consensus_router)
     app.include_router(market_data_router)
     app.include_router(sec_research_router)
-    # Specific current paths must precede the retained /investigations/{run_id} reader.
     app.include_router(lifecycle_investigation_router)
     app.include_router(security_lifecycle_router)
     app.include_router(ticker_identity_router)

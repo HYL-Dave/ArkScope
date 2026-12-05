@@ -16,7 +16,6 @@ from src.security_lifecycle_sec_admission import classify_sec_admission
 from src.security_lifecycle_schema import (
     LifecycleSchemaMismatch,
     LifecycleWritesUnavailable,
-    ACKNOWLEDGEMENT_REASONS,
     ASSESSMENT_AUTHORS,
     ASSESSMENT_CONFIDENCE,
     ASSESSMENT_OUTCOMES,
@@ -1160,73 +1159,6 @@ class SecurityLifecycleInvestigationStore:
             )
         return self.get_assessment(assessment_id)
 
-    def acknowledge_case(
-        self,
-        *,
-        case_id: str,
-        reason: str,
-        note: str | None,
-        author: str,
-        observation_fingerprint_sha256: str,
-        at: str,
-    ) -> str:
-        self._assert_write()
-        self._case_row(case_id)
-        if reason not in ACKNOWLEDGEMENT_REASONS:
-            raise ValueError("reason")
-        if author != "human":
-            raise ValueError("author")
-        has_manual = self.conn.execute(
-            "SELECT 1 FROM security_lifecycle_evidence "
-            "WHERE case_id=? AND adapter='manual' LIMIT 1",
-            (case_id,),
-        ).fetchone()
-        has_success = self.conn.execute(
-            "SELECT 1 FROM security_lifecycle_investigation_runs "
-            "WHERE case_id=? AND status='succeeded' LIMIT 1",
-            (case_id,),
-        ).fetchone()
-        if has_manual is None and has_success is None:
-            raise ValueError("investigation evidence required")
-        acknowledgement_id = self._new_id("slk")
-        with self.conn:
-            self.conn.execute(
-                "INSERT INTO security_lifecycle_case_acknowledgements "
-                "(acknowledgement_id,case_id,reason,note,author,"
-                "observation_fingerprint_sha256,evidence_set_sha256,"
-                "acknowledged_at,reopened_at) VALUES (?,?,?,?,?,?,?,?,NULL)",
-                (
-                    acknowledgement_id,
-                    case_id,
-                    reason,
-                    _bounded_text("note", note, max_length=2000),
-                    author,
-                    observation_fingerprint_sha256,
-                    self._evidence_set_sha256(case_id),
-                    at,
-                ),
-            )
-        return acknowledgement_id
-
-    def reopen_acknowledgement(self, acknowledgement_id: str, *, at: str) -> None:
-        self._assert_write()
-        row = self.conn.execute(
-            "SELECT case_id,reopened_at FROM security_lifecycle_case_acknowledgements "
-            "WHERE acknowledgement_id=?",
-            (acknowledgement_id,),
-        ).fetchone()
-        if row is None:
-            raise KeyError("acknowledgement_not_found")
-        require_reviewable_case(self.get_case_identity(row["case_id"]))
-        if row["reopened_at"] is not None:
-            raise ValueError("acknowledgement_already_reopened")
-        with self.conn:
-            self.conn.execute(
-                "UPDATE security_lifecycle_case_acknowledgements "
-                "SET reopened_at=? WHERE acknowledgement_id=?",
-                (at, acknowledgement_id),
-            )
-
     def _acknowledgements(
         self,
         case_id: str,
@@ -1451,20 +1383,6 @@ class SecurityLifecycleInvestigationStore:
                 (case_id,),
             )
         ]
-
-    def dismiss_proposal(self, proposal_id: str, *, at: str) -> dict:
-        self._assert_write()
-        proposal = self.get_proposal(proposal_id)
-        require_reviewable_case(self.get_case_identity(proposal["case_id"]))
-        if proposal["status"] != "proposed":
-            raise ValueError("proposal_not_proposed")
-        with self.conn:
-            self.conn.execute(
-                "UPDATE security_lifecycle_action_proposals "
-                "SET status='dismissed',dismissed_at=? WHERE proposal_id=?",
-                (at, proposal_id),
-            )
-        return self.get_proposal(proposal_id)
 
     def project_proposals(
         self,

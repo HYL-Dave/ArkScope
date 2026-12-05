@@ -157,9 +157,6 @@ def _client(context, monkeypatch):
     app.dependency_overrides[dependencies.get_security_lifecycle_read_service] = (
         lambda: context["service"]
     )
-    app.dependency_overrides[dependencies.get_security_lifecycle_store] = (
-        lambda: context["store"]
-    )
     app.dependency_overrides[dependencies.get_profile_store] = (
         lambda: context["settings_store"]
     )
@@ -309,6 +306,8 @@ def actual_app_route_rows():
     (
         ("GET", "/security-lifecycle/cases"),
         ("GET", "/security-lifecycle/cases/{case_id}"),
+        ("GET", "/security-lifecycle/investigations/{run_id}"),
+        ("GET", "/security-lifecycle/investigations/runs/{run_id}"),
         ("POST", "/security-lifecycle/cases/{case_id}/assessments"),
         ("POST", "/security-lifecycle/assessments/{assessment_id}/accept"),
         ("POST", "/security-lifecycle/cases/{case_id}/acknowledgements"),
@@ -338,7 +337,6 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("POST", "/market-data/price-repair/{repair_id}/resume"),
         ("GET", "/security-lifecycle/case-counts"),
         ("GET", "/security-lifecycle/reviews"),
-        ("GET", "/security-lifecycle/investigations/{run_id}"),
         ("GET", "/security-lifecycle/cases/{case_id}/transition-preview"),
         ("POST", "/security-lifecycle/cases/{case_id}/approve-transition"),
         ("GET", "/security-lifecycle/cases/{case_id}/review"),
@@ -353,7 +351,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ),
     }
     assert expected <= rows
-    assert len(rows) == 253
+    assert len(rows) == 251
     assert ("GET", "/sa/article-review/batches/{batch_id}/articles/{article_id}") in rows
     assert ("GET", "/sa/market-news/{news_id}/capture") in rows
     assert ("POST", "/sa/article-review/reader/versions") in rows
@@ -410,14 +408,12 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("GET", "/sec-research/{cik}/facts"),
     }
     assert {row for row in rows if row[1].startswith("/security-lifecycle/investigations/")} == {
-        ("GET", "/security-lifecycle/investigations/{run_id}"),  # Retained historical audit read.
         ("GET", "/security-lifecycle/investigations/targets"),
         ("GET", "/security-lifecycle/investigations/targets/{ticker}/providers"),
         ("POST", "/security-lifecycle/investigations/targets/{ticker}/providers/check"),
         ("POST", "/security-lifecycle/investigations/targets/{ticker}/providers/prepare"),
         ("GET", "/security-lifecycle/investigations/actions"),
         ("GET", "/security-lifecycle/investigations/targets/{ticker}/latest"),
-        ("GET", "/security-lifecycle/investigations/runs/{run_id}"),
     }
     assert not {row for row in rows if "/web-" in row[1]}
     assert (
@@ -638,20 +634,10 @@ def test_case_detail_separates_source_evidence_assessment_acknowledgement_and_pr
                                 acceptance_authority="human", at=_AT)
         store.generate_action_proposals(case_id=case_id, observation_fingerprint_sha256=fingerprint,
                                         sources_by_ticker=context["service"].sources_by_ticker(), at=_AT)
-        primary = context["service"].get_case_detail(case_id)
+        case = context["service"].get_case(case_id)
         audit = context["service"].get_case_audit(context["case_id"])
-        assert "source_ref" not in primary["observation"]
-        assert primary["observation"]["filing_form"] == "LISTING_STATUS"
-        assert "observation_fingerprint_sha256" not in primary
-        assert primary["active_sources"] == ["manual_lists"]
-        for historical in (
-            "evidence",
-            "automation_runs",
-            "automation_facts",
-            "assessment_history",
-            "acknowledgement_history",
-        ):
-            assert historical not in primary
+        assert case["observation"]["filing_form"] == "LISTING_STATUS"
+        assert case["active_sources"] == ["manual_lists"]
         assert audit["observation_fingerprint_sha256"] == context["fingerprint"]
         assert len(audit["evidence"]) == 2
         assert {row["source_family"] for row in audit["evidence"]} == {
@@ -674,9 +660,9 @@ def test_case_detail_separates_source_evidence_assessment_acknowledgement_and_pr
                 "translated_at": _AT,
             }
         ]
-        assert primary["current_assessment"]["assessment_id"] == assessment_id
+        assert case["current_assessment"]["assessment_id"] == assessment_id
         assert audit["acknowledgement_history"] == []
-        assert primary["proposals"]
+        assert case["proposals"]
         assert len(audit["automation_runs"]) == 1
         assert audit["automation_runs"][0]["status"] == "succeeded"
         assert audit["automation_runs"][0]["decision_tier"] == "review_suggested"
@@ -737,7 +723,6 @@ def test_active_case_readers_share_closed_projection_and_compact_listing_dto(
         context["profile_conn"].commit()
         _stored_evidence(context)
 
-        primary = context["service"].get_case_detail(context["case_id"])
         detail = context["service"].get_case_audit(context["case_id"])
         assert {row["source_family"] for row in detail["evidence"]} == {
             "regulator",
@@ -745,7 +730,6 @@ def test_active_case_readers_share_closed_projection_and_compact_listing_dto(
             "market_infrastructure",
             "manual",
         }
-        assert primary["corroboration"]["massive"]["listing_status"] == "active"
         listing = next(
             row
             for row in detail["evidence"]
@@ -823,14 +807,12 @@ def test_case_readers_omit_one_malformed_listing_without_losing_the_case_or_othe
         context["profile_conn"].commit()
         _stored_evidence(context)
 
-        primary = context["service"].get_case_detail(context["case_id"])
         detail = context["service"].get_case_audit(context["case_id"])
         assert {row["source_family"] for row in detail["evidence"]} == {
             "regulator",
             "market_infrastructure",
             "manual",
         }
-        assert primary["corroboration"]["massive"] is None
         assert "canonical-only" not in json.dumps(detail)
         assert context["service"].list_cases()["cases"][0][
             "evidence_count"
@@ -961,11 +943,38 @@ def test_route_failure_is_typed_and_never_falls_back_to_one_store(tmp_path, monk
         context["profile_conn"].close()
 
 
+def test_settings_counts_report_invalid_stored_data_without_disclosing_it(tmp_path, monkeypatch):
+    context = _build_context(tmp_path)
+    try:
+        def bad_shape(*, limit):
+            raise ValueError("synthetic private detail")
+
+        monkeypatch.setattr(context["service"], "list_cases", bad_shape)
+        response = _client(context, monkeypatch).get("/security-lifecycle/case-counts")
+        assert response.status_code == 422
+        assert response.json() == {"detail": {"code": "lifecycle_case_counts_invalid"}}
+    finally:
+        context["profile_conn"].close()
+
+
+@pytest.mark.parametrize("bad", [None, {}, {"count": False, "data_integrity": {"source_missing_count": 0}},
+                                  {"count": 4, "data_integrity": {"source_missing_count": -1}}])
+def test_settings_counts_never_return_malformed_or_invented_totals(tmp_path, monkeypatch, bad):
+    context = _build_context(tmp_path)
+    try:
+        monkeypatch.setattr(context["service"], "list_cases", lambda *, limit: bad)
+        response = _client(context, monkeypatch).get("/security-lifecycle/case-counts")
+        assert response.status_code == 422
+        assert response.json() == {"detail": {"code": "lifecycle_case_counts_invalid"}}
+    finally:
+        context["profile_conn"].close()
+
+
 def test_source_missing_case_detail_remains_queryable(tmp_path, monkeypatch):
     context = _build_context(tmp_path, with_observation=False)
     try:
         service = context["service"]
-        case = service.get_case_detail(context["case_id"])
+        case = service.get_case(context["case_id"])
         assert case["source_presence"] == "source_missing"
         assert case["observation"] is None
         counts = _client(context, monkeypatch).get("/security-lifecycle/case-counts")

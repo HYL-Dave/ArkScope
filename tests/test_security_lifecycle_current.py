@@ -382,7 +382,7 @@ def test_old_filing_is_readable_history_without_recheck_or_pending_action(tmp_pa
         "url": "https://www.sec.gov/Archives/fixture/filing.htm"}]
     assert row["next_action"]["kind"] == "none" and row["next_check_at"] is None
     assert service.get_current_review(row["review_id"], at=NOW)["item"] == row
-    case = service.get_case_detail(row["case_ids"][0])
+    case = service.get_case(row["case_ids"][0], include_archived=True)
     assert (case["queue_bucket"], case["disposition_reason"], case["next_check_at"]) == ("history", "archived_filing", None)
     assert service.list_cases(queue_bucket="attention")["count"] == 0
     assert service.list_cases(queue_bucket="history")["count"] == 1

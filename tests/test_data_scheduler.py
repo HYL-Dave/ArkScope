@@ -370,26 +370,22 @@ def test_tick_deduplicates_ticker_transition_failure_and_records_recovery(
     failure = {
         "status": "partial",
         "reason": "transition_execution_failed",
-        "recovery_eligible": True,
         "due": 2,
         "applied": 1,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": ["slt_ok", "slt_failed"],
         "failed_transition_ids": ["slt_failed"],
-        "deferred_transition_ids": [],
     }
     recovered = {
         "status": "succeeded",
         "reason": None,
-        "recovery_eligible": True,
         "due": 1,
         "applied": 1,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": ["slt_failed"],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
     results = iter((failure, failure, recovered, recovered))
     monkeypatch.setattr(
@@ -439,14 +435,12 @@ def test_tick_records_sanitized_unexpected_ticker_runner_failure_and_continues(
     assert runs[0]["result"] == {
         "status": "unavailable",
         "reason": "ticker_identity_scheduler_failed",
-        "recovery_eligible": True,
         "due": 0,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": [],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
     assert "private detail" not in json.dumps(runs[0], sort_keys=True)
 

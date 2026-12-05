@@ -541,14 +541,13 @@ def test_active_case_projection_omits_each_malformed_listing_row_independently()
         assert "malformed-listing" not in json.dumps(projected)
 
 
-def test_primary_detail_and_lazy_audit_are_disjoint_closed_projections(
+def test_local_audit_has_closed_fields_and_omits_private_details(
     tmp_path,
 ):
     from src.security_lifecycle_investigation import observation_fingerprint
     from src.tools.security_lifecycle_tools import (
         SecurityLifecycleReadService,
         project_security_lifecycle_case_audit,
-        project_security_lifecycle_case_detail,
     )
 
     market_path, profile_path, profile, store, case_id = _databases(tmp_path)
@@ -568,25 +567,6 @@ def test_primary_detail_and_lazy_audit_are_disjoint_closed_projections(
         source["future_case_field"] = "future-case-sentinel"
         source["automation_runs"][0]["future_run_field"] = "future-run-sentinel"
         source["evidence"][0]["future_evidence_field"] = "future-evidence-sentinel"
-        source["current_assessment"] = {
-            "assessment_id": "assessment-automation",
-            "status": "accepted",
-            "author": "automation",
-            "automation_method": "deterministic_rule",
-            "acceptance_authority": "automation_policy",
-            "rule_id": "lifecycle.ma_review",
-            "rule_version": "2",
-            "decision_provenance_sha256": "d" * 64,
-            "relevance": "direct_tracked_security",
-            "confidence": "high",
-            "conclusion": "Stored automation prose.",
-            "impact_summary": "Stored automation impact.",
-            "outcomes": ["acquisition_pending"],
-            "stale": False,
-            "created_at": "2026-08-28T01:00:00Z",
-        }
-
-        primary = project_security_lifecycle_case_detail(source)
         audit = project_security_lifecycle_case_audit(source)
 
         assert set(audit) == {
@@ -600,40 +580,7 @@ def test_primary_detail_and_lazy_audit_are_disjoint_closed_projections(
             "acknowledgement_history",
             "truncation",
         }
-        for history_field in (
-            "investigation_runs",
-            "automation_runs",
-            "automation_facts",
-            "evidence",
-            "assessment_history",
-            "acknowledgement_history",
-            "truncation",
-            "observation_fingerprint_sha256",
-        ):
-            assert history_field not in primary
-        assert primary["case_id"] == case_id
-        assert primary["observation"]["evidence_url"] == initial["observation"][
-            "evidence_url"
-        ]
-        assert "source_ref" not in primary["observation"]
-        assert primary["current_assessment"]["automation_narrative"] == (
-            "maReview"
-        )
-        assert "rule_id" not in primary["current_assessment"]
-        assert "decision_provenance_sha256" not in primary[
-            "current_assessment"
-        ]
-        assert primary["corroboration"] == {
-            "regulator": "present",
-            "nasdaq_trader": None,
-            "massive": {
-                "listing_status": "active",
-                "source_as_of": "2026-08-28",
-                "provider_last_updated_utc": None,
-            },
-            "ibkr": "present",
-        }
-        encoded = json.dumps({"primary": primary, "audit": audit}, sort_keys=True)
+        encoded = json.dumps(audit, sort_keys=True)
         for sentinel in (
             "future-case-sentinel",
             "future-run-sentinel",
@@ -643,108 +590,6 @@ def test_primary_detail_and_lazy_audit_are_disjoint_closed_projections(
             assert sentinel not in encoded
     finally:
         profile.close()
-
-
-def _corroboration_case():
-    source = {
-        "case_id": "slc_authorities",
-        "source": "sec_edgar",
-        "source_ref": "0000000001-26-000001",
-        "ticker": "EA",
-        "source_presence": "present",
-        "workflow_state": "evidence_ready",
-        "observation": {
-            "ticker": "EA",
-            "issuer_name": "Issuer",
-            "filing_date": "2026-08-28",
-            "filing_form": "8-K",
-            "filing_items": ["3.01"],
-            "evidence_url": "https://www.sec.gov/Archives/example/ea.htm",
-            "kinds": [],
-        },
-        "current_assessment": None,
-        "current_acknowledgement": None,
-        "active_sources": ["manual_lists"],
-        "source_context": "available",
-        "components": {},
-        "investigation_runs": [],
-        "automation_runs": [],
-        "automation_facts": [],
-        "assessment_history": [],
-        "acknowledgement_history": [],
-        "proposals": [],
-        "ticker_transition": None,
-        "disposition": "not_confirmed_yet",
-        "queue_bucket": "monitoring",
-        "disposition_reason": "event_completion_not_confirmed",
-        "disposition_as_of": None,
-        "last_checked_at": None,
-        "next_check_at": "2026-09-04T00:00:00Z",
-        "source_family_status": {
-            "regulator": "confirmed",
-            "listing_authority": "confirmed",
-            "market_infrastructure": "present",
-        },
-        "sec_admission": {
-            "state": "admitted",
-            "reason": "direct_listing_item",
-        },
-        "evidence": [
-            {
-                "evidence_id": "nasdaq",
-                "source_family": "listing_authority",
-                "kind": "listing_directory_snapshot",
-                "source_url": "https://www.nasdaqtrader.com/dynamic/symdir/nasdaqlisted.txt",
-                "created_at": "2026-08-28T00:00:00Z",
-                "source_locator_json": json.dumps(_listing_locator(
-                    adapter="nasdaq_symbol_directory",
-                    authority="nasdaq_trader",
-                    directory="nasdaq_listed",
-                    listing_status="inactive",
-                    source_as_of="2026-08-27",
-                )),
-            },
-            {
-                "evidence_id": "massive",
-                "source_family": "listing_authority",
-                "kind": "listing_directory_snapshot",
-                "source_url": "https://api.massive.com/v3/reference/tickers/EA",
-                "created_at": "2026-08-28T01:00:00Z",
-                "source_locator_json": json.dumps(_listing_locator()),
-            },
-        ],
-    }
-
-    return source
-
-
-def test_primary_detail_distinguishes_nasdaq_and_massive_corroboration():
-    from src.tools.security_lifecycle_tools import project_security_lifecycle_case_detail
-    primary = project_security_lifecycle_case_detail(_corroboration_case())
-
-    assert primary["corroboration"]["nasdaq_trader"] == {
-        "listing_status": "inactive",
-        "source_as_of": "2026-08-27",
-        "provider_last_updated_utc": None,
-    }
-    assert primary["corroboration"]["massive"]["listing_status"] == "active"
-    assert "source_locator_json" not in json.dumps(primary)
-
-
-def test_listing_corroboration_uses_exact_case_newest_observation_and_active_veto():
-    from src.tools.security_lifecycle_tools import project_security_lifecycle_case_detail
-    source = _corroboration_case()
-    template = source["evidence"][1]
-    source["evidence"] = [
-        {**template, "evidence_id": "new-inactive", "source_locator_json": json.dumps(_listing_locator(listing_status="inactive", source_as_of="2026-08-29"))},
-        template,
-        {**template, "evidence_id": "different-security", "source_locator_json": json.dumps(_listing_locator(candidate_ticker="BUYER", source_as_of="2026-08-30"))},
-    ]
-    listing = project_security_lifecycle_case_detail(source)["corroboration"]["massive"]
-    assert listing["listing_status"] == "inactive"
-    assert listing["source_as_of"] == "2026-08-29"
-    source["evidence"].insert(0, {**template, "evidence_id": "active-otc", "source_locator_json": json.dumps(_listing_locator(market="otc", source_as_of="2026-08-29"))})
-    assert project_security_lifecycle_case_detail(source)["corroboration"]["massive"]["listing_status"] == "active"
 
 
 def test_malformed_stored_listing_isolated_across_list_direct_and_provider_detail(

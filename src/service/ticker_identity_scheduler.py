@@ -22,17 +22,13 @@ from src.ticker_identity_schema import TRANSITION_STATUSES
 logger = logging.getLogger(__name__)
 _DEFAULT_LIMIT = 10
 _JOB_NAME = "ticker_identity.transitions"
-_RUNNER_STATUSES = frozenset(
-    {"succeeded", "partial", "deferred", "unavailable", "not_installed"}
-)
-_RUNNER_REASONS = TICKER_IDENTITY_STORE_UNAVAILABLE_REASONS | frozenset(
-    {
-        "ticker_identity_scheduler_failed",
-        "transition_execution_failed",
-        "transition_mutation_authority_unavailable",
-        "transition_mutation_disabled",
-    }
-)
+_RUNNER_STATUSES = {"succeeded", "partial", "unavailable", "not_installed"}
+_RUNNER_REASONS = TICKER_IDENTITY_STORE_UNAVAILABLE_REASONS | {
+    "ticker_identity_scheduler_failed", "transition_execution_failed",
+}
+# Only the history decoder accepts these retired policy outcomes.
+_LEGACY_DISABLED = "transition_mutation_disabled"
+_LEGACY_REASONS = {_LEGACY_DISABLED, "transition_mutation_authority_unavailable"}
 _FAILURE_STATUSES = frozenset({"partial", "unavailable"})
 _INCIDENT_RECONCILIATION_VERSION = 1
 
@@ -57,29 +53,23 @@ def _empty_summary(
     *,
     status: str = "succeeded",
     reason: str | None = None,
-    recovery_eligible: bool = True,
 ) -> dict:
     return {
         "status": status,
         "reason": reason,
-        "recovery_eligible": recovery_eligible,
         "due": 0,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": [],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
 
 
 def ticker_identity_scheduler_failure(reason: str) -> dict:
     """Return the bounded unavailable shape used by the parent scheduler."""
 
-    if (
-        reason not in _RUNNER_REASONS
-        or reason == "transition_mutation_disabled"
-    ):
+    if reason not in _RUNNER_REASONS:
         raise ValueError("reason")
     return _empty_summary(status="unavailable", reason=reason)
 
@@ -107,48 +97,41 @@ def _job_runs_connection() -> sqlite3.Connection | None:
     return conn
 
 
-def _bounded_result(result: Mapping[str, object]) -> dict:
+def _bounded_result(result: Mapping[str, object], *, historical: bool = False) -> dict:
     if not isinstance(result, Mapping):
         raise ValueError("result")
     status = str(result.get("status") or "")
-    if status not in _RUNNER_STATUSES:
+    deferred = historical and status == "deferred"
+    if status not in _RUNNER_STATUSES and not deferred:
         raise ValueError("status")
     raw_reason = result.get("reason")
     reason = None if raw_reason is None else str(raw_reason)
-    if status in {"partial", "deferred", "unavailable", "not_installed"}:
-        if reason not in _RUNNER_REASONS:
-            raise ValueError("reason")
-    elif reason is not None:
+    if status == "succeeded":
+        valid_reason = reason is None
+    elif deferred or reason == _LEGACY_DISABLED:
+        valid_reason = deferred and reason == _LEGACY_DISABLED
+    else:
+        valid_reason = reason in _RUNNER_REASONS or (historical and reason in _LEGACY_REASONS)
+    if not valid_reason:
         raise ValueError("reason")
-    if status == "deferred":
-        if reason != "transition_mutation_disabled":
-            raise ValueError("reason")
-    elif reason == "transition_mutation_disabled":
-        raise ValueError("reason")
-
-    recovery_eligible = result.get("recovery_eligible", True)
-    if not isinstance(recovery_eligible, bool):
-        raise ValueError("recovery_eligible")
-    bounded: dict[str, object] = {
-        "status": status,
-        "reason": reason,
-        "recovery_eligible": recovery_eligible,
-    }
+    bounded: dict[str, object] = {"status": status, "reason": reason}
+    if historical:
+        eligible = result.get("recovery_eligible", True)
+        if not isinstance(eligible, bool):
+            raise ValueError("recovery_eligible")
+        bounded["recovery_eligible"] = eligible
+    elif "recovery_eligible" in result or "deferred_transition_ids" in result:
+        raise ValueError("retired_scheduler_fields")
     for key in ("due", "applied", "needs_review", "already_applied"):
         value = result.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10:
             raise ValueError(key)
         bounded[key] = value
-    for key in (
-        "transition_ids",
-        "failed_transition_ids",
-        "deferred_transition_ids",
-    ):
-        raw_ids = (
-            []
-            if key == "deferred_transition_ids" and key not in result
-            else result.get(key)
-        )
+    id_fields = ("transition_ids", "failed_transition_ids")
+    if historical:
+        id_fields += ("deferred_transition_ids",)
+    for key in id_fields:
+        raw_ids = result.get(key, [] if key == "deferred_transition_ids" else None)
         if not isinstance(raw_ids, list) or len(raw_ids) > 10:
             raise ValueError(key)
         ids: list[str] = []
@@ -163,7 +146,7 @@ def _bounded_result(result: Mapping[str, object]) -> dict:
             raise ValueError(key)
         bounded[key] = ids
     failed_ids = set(bounded["failed_transition_ids"])
-    deferred_ids = set(bounded["deferred_transition_ids"])
+    deferred_ids = set(bounded.get("deferred_transition_ids", []))
     transition_ids = set(bounded["transition_ids"])
     if not failed_ids.issubset(transition_ids):
         raise ValueError("failed_transition_ids")
@@ -214,7 +197,7 @@ def _stored_result(raw: object) -> dict | None:
         parsed = json.loads(raw)
         if not isinstance(parsed, dict):
             return None
-        return _bounded_result(parsed)
+        return _bounded_result(parsed, historical=True)
     except (TypeError, ValueError, json.JSONDecodeError):
         return None
 
@@ -321,8 +304,7 @@ def _restated_failure_result(
             continue
         result = _empty_summary(
             status=str(incident["status"]),
-            reason=str(incident["reason"]),
-            recovery_eligible=bool(incident["recovery_eligible"]),
+            reason=str(incident["reason"]) if incident["reason"] in _RUNNER_REASONS else "transition_execution_failed",
         )
         result["due"] = len(active_ids)
         result["transition_ids"] = active_ids
@@ -422,7 +404,7 @@ def record_ticker_identity_scheduler_result(
             "ticker_identity_scheduler_failed"
         )
     status = str(bounded["status"])
-    if status in {"deferred", "not_installed"}:
+    if status == "not_installed":
         return True
 
     conn = _job_runs_connection()
@@ -549,10 +531,9 @@ def run_due_ticker_identity_transitions(
         return _empty_summary(
             status=status,
             reason=exc.reason,
-            recovery_eligible=False,
         )
 
-    summary = _empty_summary(recovery_eligible=False)
+    summary = _empty_summary()
     summary["due"] = len(due)
     summary["transition_ids"] = [str(row["transition_id"]) for row in due]
     for transition in due:

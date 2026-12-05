@@ -120,29 +120,29 @@ def _scheduler_result(
     *,
     status: str,
     reason: str | None,
-    recovery_eligible: bool = True,
     applied: int = 0,
     needs_review: int = 0,
     already_applied: int = 0,
     transition_ids: list[str] | None = None,
     failed_transition_ids: list[str] | None = None,
-    deferred_transition_ids: list[str] | None = None,
 ) -> dict:
     ids = list(transition_ids or [])
     failed_ids = list(failed_transition_ids or [])
-    deferred_ids = list(deferred_transition_ids or [])
     return {
         "status": status,
         "reason": reason,
-        "recovery_eligible": recovery_eligible,
         "due": len(ids),
         "applied": applied,
         "needs_review": needs_review,
         "already_applied": already_applied,
         "transition_ids": ids,
         "failed_transition_ids": failed_ids,
-        "deferred_transition_ids": deferred_ids,
     }
+
+
+def _legacy_scheduler_result(*, deferred_transition_ids=None, **fields):
+    return {**_scheduler_result(**fields), "deferred_transition_ids": list(deferred_transition_ids or []),
+            "recovery_eligible": True}
 
 
 class _AttendedDueService:
@@ -481,14 +481,12 @@ def test_due_runner_uses_new_york_date_is_bounded_and_isolates_failures(
     assert result == {
         "status": "partial",
         "reason": "transition_execution_failed",
-        "recovery_eligible": False,
         "due": 10,
         "applied": 8,
         "needs_review": 1,
         "already_applied": 0,
         "transition_ids": [f"slt_{index}" for index in range(10)],
         "failed_transition_ids": ["slt_2"],
-        "deferred_transition_ids": [],
     }
     assert len(permission_calls) == 8
 
@@ -536,14 +534,12 @@ def test_due_runner_never_executes_transition_without_human_authority(
     assert result == {
         "status": "partial",
         "reason": "transition_execution_failed",
-        "recovery_eligible": False,
         "due": 1,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": ["slt_unknown_authority"],
         "failed_transition_ids": ["slt_unknown_authority"],
-        "deferred_transition_ids": [],
     }
 
 
@@ -602,14 +598,12 @@ def test_due_runner_isolates_malformed_transition_results_and_retains_ids(
     assert result == {
         "status": "partial",
         "reason": "transition_execution_failed",
-        "recovery_eligible": False,
         "due": 2,
         "applied": 1,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": ["slt_bad", "slt_later"],
         "failed_transition_ids": ["slt_bad"],
-        "deferred_transition_ids": [],
     }
 
 
@@ -734,14 +728,12 @@ def test_due_runner_with_no_identity_component_creates_nothing(tmp_path, monkeyp
     assert result == {
         "status": "unavailable",
         "reason": "profile_store_missing",
-        "recovery_eligible": False,
         "due": 0,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": [],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
     assert not profile_path.exists()
     assert not market_path.exists()
@@ -772,14 +764,12 @@ def test_due_runner_reports_existing_profile_without_identity_schema_as_not_inst
     assert result == {
         "status": "not_installed",
         "reason": "identity_schema_absent",
-        "recovery_eligible": False,
         "due": 0,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": [],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
     assert profile_path.is_file()
     assert not market_path.exists()
@@ -811,22 +801,30 @@ def test_due_runner_reports_malformed_identity_schema_as_unavailable(
     assert result == {
         "status": "unavailable",
         "reason": "identity_schema_mismatch",
-        "recovery_eligible": False,
         "due": 0,
         "applied": 0,
         "needs_review": 0,
         "already_applied": 0,
         "transition_ids": [],
         "failed_transition_ids": [],
-        "deferred_transition_ids": [],
     }
     assert not market_path.exists()
+
+
+def test_current_failure_receipt_only_contains_attended_scheduler_fields():
+    from src.service import ticker_identity_scheduler as scheduler
+
+    result = scheduler.ticker_identity_scheduler_failure("ticker_identity_scheduler_failed")
+    assert set(result) == {"status", "reason", "due", "applied", "needs_review",
+                           "already_applied", "transition_ids", "failed_transition_ids"}
+    with pytest.raises(ValueError, match="reason"):
+        scheduler.ticker_identity_scheduler_failure("transition_mutation_authority_unavailable")
 
 
 def test_bounded_result_accepts_disjoint_failure_and_deferral_accounting():
     from src.service import ticker_identity_scheduler as scheduler
 
-    result = _scheduler_result(
+    result = _legacy_scheduler_result(
         status="partial",
         reason="transition_mutation_authority_unavailable",
         applied=1,
@@ -835,13 +833,13 @@ def test_bounded_result_accepts_disjoint_failure_and_deferral_accounting():
         deferred_transition_ids=["slt_deferred"],
     )
 
-    assert scheduler._bounded_result(result) == result
+    assert scheduler._bounded_result(result, historical=True) == result
 
 
 def test_bounded_result_accepts_successes_alongside_only_deferrals():
     from src.service import ticker_identity_scheduler as scheduler
 
-    result = _scheduler_result(
+    result = _legacy_scheduler_result(
         status="deferred",
         reason="transition_mutation_disabled",
         applied=1,
@@ -849,7 +847,7 @@ def test_bounded_result_accepts_successes_alongside_only_deferrals():
         deferred_transition_ids=["slt_deferred"],
     )
 
-    assert scheduler._bounded_result(result) == result
+    assert scheduler._bounded_result(result, historical=True) == result
 
 
 def test_failure_helper_rejects_policy_only_disabled_reason():
@@ -865,7 +863,7 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
     ("result", "field"),
     [
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="partial",
                 reason="transition_execution_failed",
                 transition_ids=["slt_shared"],
@@ -875,7 +873,7 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
             "deferred_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="deferred",
                 reason="transition_mutation_disabled",
                 transition_ids=["slt_due"],
@@ -884,14 +882,14 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
             "deferred_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="partial",
                 reason="transition_execution_failed",
             ),
             "failed_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="succeeded",
                 reason=None,
                 transition_ids=["slt_failed"],
@@ -900,14 +898,14 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
             "failed_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="deferred",
                 reason="transition_mutation_disabled",
             ),
             "deferred_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="succeeded",
                 reason=None,
                 transition_ids=["slt_deferred"],
@@ -916,7 +914,7 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
             "deferred_transition_ids",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="deferred",
                 reason="transition_execution_failed",
                 transition_ids=["slt_deferred"],
@@ -925,14 +923,14 @@ def test_failure_helper_rejects_policy_only_disabled_reason():
             "reason",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="unavailable",
                 reason="transition_mutation_disabled",
             ),
             "reason",
         ),
         (
-            _scheduler_result(
+            _legacy_scheduler_result(
                 status="not_installed",
                 reason="transition_mutation_disabled",
             ),
@@ -944,13 +942,13 @@ def test_bounded_result_rejects_invalid_failure_and_deferral_states(result, fiel
     from src.service import ticker_identity_scheduler as scheduler
 
     with pytest.raises(ValueError, match=field):
-        scheduler._bounded_result(result)
+        scheduler._bounded_result(result, historical=True)
 
 
 def test_stored_result_reads_legacy_summary_without_deferred_field():
     from src.service import ticker_identity_scheduler as scheduler
 
-    current = _scheduler_result(
+    current = _legacy_scheduler_result(
         status="partial",
         reason="transition_execution_failed",
         transition_ids=["slt_failed"],
@@ -965,26 +963,26 @@ def test_stored_result_reads_legacy_summary_without_deferred_field():
 def test_bounded_result_defaults_missing_legacy_recovery_eligible_to_true():
     from src.service import ticker_identity_scheduler as scheduler
 
-    legacy = _scheduler_result(status="succeeded", reason=None)
+    legacy = _legacy_scheduler_result(status="succeeded", reason=None)
     legacy.pop("recovery_eligible", None)
 
-    assert scheduler._bounded_result(legacy)["recovery_eligible"] is True
+    assert scheduler._bounded_result(legacy, historical=True)["recovery_eligible"] is True
 
 
 def test_present_non_boolean_recovery_eligible_is_rejected():
     from src.service import ticker_identity_scheduler as scheduler
 
-    malformed = _scheduler_result(status="succeeded", reason=None)
+    malformed = _legacy_scheduler_result(status="succeeded", reason=None)
     malformed["recovery_eligible"] = 1
 
     with pytest.raises(ValueError, match="recovery_eligible"):
-        scheduler._bounded_result(malformed)
+        scheduler._bounded_result(malformed, historical=True)
 
 
 def test_stored_result_degrades_unknown_result_version_without_rejecting():
     from src.service import ticker_identity_scheduler as scheduler
 
-    current = _scheduler_result(
+    current = _legacy_scheduler_result(
         status="partial",
         reason="transition_mutation_authority_unavailable",
         transition_ids=["slt_failed"],
@@ -998,11 +996,11 @@ def test_stored_result_degrades_unknown_result_version_without_rejecting():
 def test_present_malformed_deferred_field_is_rejected():
     from src.service import ticker_identity_scheduler as scheduler
 
-    malformed = _scheduler_result(status="succeeded", reason=None)
+    malformed = _legacy_scheduler_result(status="succeeded", reason=None)
     malformed["deferred_transition_ids"] = "slt_not_a_list"
 
     with pytest.raises(ValueError, match="deferred_transition_ids"):
-        scheduler._bounded_result(malformed)
+        scheduler._bounded_result(malformed, historical=True)
     assert scheduler._stored_result(json.dumps(malformed)) is None
 
 
@@ -1214,7 +1212,7 @@ def test_scheduler_concurrent_healthy_ticks_record_one_recovery(
         ]
 
 
-def test_policy_deferral_and_schema_absence_never_clear_named_failure(
+def test_schema_absence_and_empty_queue_never_clear_named_failure(
     tmp_path,
     monkeypatch,
 ):
@@ -1231,15 +1229,10 @@ def test_policy_deferral_and_schema_absence_never_clear_named_failure(
         transition_ids=["slt_failed"],
         failed_transition_ids=["slt_failed"],
     )
-    deferred = _scheduler_result(
-        status="deferred",
-        reason="transition_mutation_disabled",
-        transition_ids=["slt_deferred"],
-        deferred_transition_ids=["slt_deferred"],
-    )
+    absent = _scheduler_result(status="not_installed", reason="identity_schema_absent")
 
     assert scheduler.record_ticker_identity_scheduler_result(failure, now=now)
-    assert scheduler.record_ticker_identity_scheduler_result(deferred, now=now)
+    assert scheduler.record_ticker_identity_scheduler_result(absent, now=now)
 
     with sqlite3.connect(profile_path) as conn:
         assert conn.execute(
@@ -1279,8 +1272,7 @@ def test_heterogeneous_failure_batch_persists_execution_failure_incident(
     JobRunsLocalStore(profile_path)
     monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(profile_path))
     result = _scheduler_result(status="partial", reason="transition_execution_failed",
-                               transition_ids=["a", "b", "c"], failed_transition_ids=["b", "c"],
-                               deferred_transition_ids=["a"])
+                               transition_ids=["a", "b", "c"], failed_transition_ids=["b", "c"], applied=1)
 
     assert scheduler.record_ticker_identity_scheduler_result(
         result,
@@ -1324,7 +1316,6 @@ def test_filtered_automation_only_success_never_recovers_prior_incident(
 
     assert service.executed == []
     assert result["status"] == "succeeded"
-    assert result["recovery_eligible"] is False
     with sqlite3.connect(profile_path) as conn:
         assert conn.execute(
             "SELECT status,message,error FROM job_runs WHERE job_name=? ORDER BY id",
@@ -1372,7 +1363,6 @@ def test_filtered_automation_with_attended_success_never_recovers_prior_incident
     assert service.executed == ["slt_attended"]
     assert result["status"] == "succeeded"
     assert result["applied"] == 1
-    assert result["recovery_eligible"] is False
     with sqlite3.connect(profile_path) as conn:
         assert conn.execute(
             "SELECT status,message,error FROM job_runs WHERE job_name=? ORDER BY id",
@@ -1410,7 +1400,6 @@ def test_filtered_automation_with_attended_failure_still_records_failure(
 
     assert result["status"] == "partial"
     assert result["reason"] == "transition_execution_failed"
-    assert result["recovery_eligible"] is False
     with sqlite3.connect(profile_path) as conn:
         assert conn.execute(
             "SELECT status,error FROM job_runs WHERE job_name=?",
@@ -1441,7 +1430,6 @@ def test_scheduler_wide_recovery_is_independent_of_automation_policy_filter(
         now=now,
     )
     assert recovered["status"] == "succeeded"
-    assert recovered["recovery_eligible"] is False
     assert scheduler.record_ticker_identity_scheduler_result(recovered, now=now)
 
     with sqlite3.connect(profile_path) as conn:
@@ -1500,7 +1488,6 @@ def test_manual_transition_settlement_recovers_the_scheduler_incident(
     )
     assert recovered["status"] == "succeeded"
     assert recovered["due"] == 0
-    assert recovered["recovery_eligible"] is False
     assert scheduler.record_ticker_identity_scheduler_result(recovered, now=now)
 
     with sqlite3.connect(profile_path) as conn:
@@ -1705,6 +1692,35 @@ def test_legacy_recovery_is_revalidated_before_becoming_an_incident_boundary(
     assert json.loads(rows[-1][2])["failed_transition_ids"] == [transition_id]
 
 
+def test_current_ticks_reconcile_a_mixed_legacy_failure_without_rewriting_it(tmp_path, monkeypatch):
+    from src.service import ticker_identity_scheduler as scheduler
+    from src.service.job_runs_store import JobRunsLocalStore
+
+    db = tmp_path / "receipts.db"
+    JobRunsLocalStore(db)
+    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(db))
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    legacy = _legacy_scheduler_result(status="partial", reason="transition_mutation_authority_unavailable",
+        transition_ids=["held", "missed"], failed_transition_ids=["missed"], deferred_transition_ids=["held"])
+    encoded = json.dumps(legacy)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO job_runs(job_name,status,trigger_source,payload,result,message,error,"
+            "started_at,finished_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("ticker_identity.transitions", "failed", "scheduler", "{}", encoded, "ticker_identity_scheduler_failure",
+             legacy["reason"], *(now.isoformat() for _ in range(4))),
+        )
+        conn.commit()
+        healthy = _scheduler_result(status="succeeded", reason=None)
+        assert scheduler.record_ticker_identity_scheduler_result(healthy, now=now)
+        assert conn.execute("SELECT result FROM job_runs ORDER BY id").fetchall() == [(encoded,)]
+        settled = _scheduler_result(status="succeeded", reason=None, transition_ids=["missed"], applied=1)
+        assert scheduler.record_ticker_identity_scheduler_result(settled, now=now)
+        old, new = conn.execute("SELECT result FROM job_runs ORDER BY id")
+        assert old == (encoded,)
+        assert json.loads(new[0]) == {**settled, "incident_reconciliation_version": 1}
+
+
 def test_missing_failed_transition_row_never_proves_recovery(
     tmp_path,
     monkeypatch,
@@ -1743,36 +1759,6 @@ def test_missing_failed_transition_row_never_proves_recovery(
             "SELECT status,message FROM job_runs WHERE job_name=? ORDER BY id",
             ("ticker_identity.transitions",),
         ).fetchall() == [("failed", "ticker_identity_scheduler_failure")]
-
-
-def test_repeated_deferral_across_ticks_writes_no_witness_each_time(
-    tmp_path,
-    monkeypatch,
-):
-    from src.service import ticker_identity_scheduler as scheduler
-    from src.service.job_runs_store import JobRunsLocalStore
-
-    profile_path = tmp_path / "profile_state.db"
-    JobRunsLocalStore(profile_path)
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(profile_path))
-    deferred = _scheduler_result(
-        status="deferred",
-        reason="transition_mutation_disabled",
-        transition_ids=["slt_deferred"],
-        deferred_transition_ids=["slt_deferred"],
-    )
-
-    for offset in range(2):
-        assert scheduler.record_ticker_identity_scheduler_result(
-            deferred,
-            now=datetime(2026, 8, 25, 13, 0, offset, tzinfo=timezone.utc),
-        )
-
-    with sqlite3.connect(profile_path) as conn:
-        assert conn.execute(
-            "SELECT COUNT(*) FROM job_runs WHERE job_name=?",
-            ("ticker_identity.transitions",),
-        ).fetchone() == (0,)
 
 
 def test_scheduler_witness_write_failure_never_logs_raw_database_text(
@@ -1843,42 +1829,6 @@ def test_scheduler_failure_incident_ignores_successful_companion_churn(
             "SELECT COUNT(*) FROM job_runs WHERE job_name=?",
             ("ticker_identity.transitions",),
         ).fetchone() == (1,)
-
-
-def test_scheduler_failure_incident_ignores_deferred_companion_churn(
-    tmp_path,
-    monkeypatch,
-):
-    from src.service import ticker_identity_scheduler as scheduler
-    from src.service.job_runs_store import JobRunsLocalStore
-
-    profile_path = tmp_path / "profile_state.db"
-    JobRunsLocalStore(profile_path)
-    monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(profile_path))
-    base = datetime(2026, 8, 25, 13, 0, tzinfo=timezone.utc)
-
-    for index in range(2):
-        assert scheduler.record_ticker_identity_scheduler_result(
-            _scheduler_result(
-                status="partial",
-                reason="transition_execution_failed",
-                applied=1,
-                transition_ids=[
-                    f"slt_ok_{index}",
-                    "slt_stuck",
-                    f"slt_deferred_{index}",
-                ],
-                failed_transition_ids=["slt_stuck"],
-                deferred_transition_ids=[f"slt_deferred_{index}"],
-            ),
-            now=base,
-        )
-
-    with sqlite3.connect(profile_path) as conn:
-        assert conn.execute(
-            "SELECT status,error FROM job_runs WHERE job_name=? ORDER BY id",
-            ("ticker_identity.transitions",),
-        ).fetchall() == [("failed", "transition_execution_failed")]
 
 
 def test_scheduler_malformed_summary_records_failure_instead_of_recovery(

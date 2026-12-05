@@ -54,11 +54,12 @@ def test_new_confirmation_cannot_use_an_archived_model_result(client, monkeypatc
 def test_archived_result_is_readable_but_cannot_be_adopted(client):
     base = "/security-lifecycle/investigations"
     path = base + "/runs/" + client["run_id"]
-    response = client["client"].get(path)
+    assert client["client"].get(path).status_code == 404
+    response = client["client"].get(base + "/targets/OLD/latest")
     assert response.status_code == 200 and response.json()["status"] == "succeeded"
     assert response.json()["action"] is None and response.json()["finding"]
     assert "local:" not in response.text and "header_json" not in response.text
-    assert client["client"].get(base + "/targets/OLD/latest").json()["run_id"] == client["run_id"]
+    assert response.json()["run_id"] == client["run_id"]
     assert client["client"].post(path + "/confirm", json={}).status_code == 404
 
 
@@ -67,7 +68,7 @@ def test_archived_result_is_readable_but_cannot_be_adopted(client):
 def test_investigation_activity_reports_current_reverse_readiness_without_legacy_cases(client, later_change):
     from src.profile_state import ProfileStateStore
     c = client
-    base = "/security-lifecycle/investigations/runs/" + c["run_id"]
+    base = "/security-lifecycle/investigations/targets/OLD/latest"
     if later_change != "none":
         ProfileStateStore(c["profile"]).set_priority("OLD" if later_change == "affected" else "LIVE", "high")
     response = c["client"].get("/security-lifecycle/transition-activity")

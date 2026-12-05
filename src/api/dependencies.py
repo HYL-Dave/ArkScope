@@ -10,7 +10,6 @@ from __future__ import annotations
 import hmac
 import logging
 import os
-import sqlite3
 import threading
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from functools import lru_cache
@@ -55,44 +54,6 @@ def get_ticker_identity_service():
         market_db_path=resolve_market_db_path(),
         profile_db_path=_local_state_db_path(),
     )
-
-
-def get_security_lifecycle_store():
-    """Request-owned profile-side investigation store."""
-    from fastapi import HTTPException
-
-    from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore
-    from src.security_lifecycle_schema import (
-        LifecycleSchemaMismatch,
-        verify_profile_connection,
-    )
-
-    path = Path(_local_state_db_path())
-    conn = None
-    try:
-        if not path.is_file():
-            raise LifecycleSchemaMismatch("profile lifecycle schema is absent")
-        conn = sqlite3.connect(
-            f"file:{path.resolve()}?mode=rw",
-            uri=True,
-            timeout=10.0,
-            check_same_thread=False,
-        )
-        verify_profile_connection(conn)
-    except (OSError, sqlite3.Error, LifecycleSchemaMismatch):
-        if conn is not None:
-            conn.close()
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "security_lifecycle_profile_store_unavailable",
-                "store": "profile",
-            },
-        ) from None
-    try:
-        yield SecurityLifecycleInvestigationStore(conn)
-    finally:
-        conn.close()
 
 
 @lru_cache(maxsize=1)

@@ -13,7 +13,6 @@ from typing import Callable, Iterable, Mapping
 from src.market_data_admin import resolve_market_db_path
 from src.security_lifecycle_disposition import (
     LIFECYCLE_QUEUE_BUCKETS,
-    current_automation_run,
     project_lifecycle_disposition,
 )
 from src.security_lifecycle_investigation import (
@@ -159,27 +158,6 @@ _PUBLIC_ASSESSMENT_FIELDS = (
     "counterparty_cik",
     "effective_date",
 )
-_PRIMARY_ASSESSMENT_FIELDS = tuple(
-    field
-    for field in _PUBLIC_ASSESSMENT_FIELDS
-    if field
-    not in {
-        "automation_run_id",
-        "rule_id",
-        "rule_version",
-        "decision_provenance_sha256",
-        "counterparty_cik",
-    }
-)
-_AUTOMATION_NARRATIVE_KEYS = {
-    "lifecycle.terminal_delisting": "terminalDelisting",
-    "lifecycle.no_identity_change": "noIdentityChange",
-    "lifecycle.simple_symbol_continuation": "simpleSymbolContinuation",
-    "lifecycle.venue_transfer": "venueTransfer",
-    "lifecycle.ma_review": "maReview",
-    "lifecycle.source_conflict": "sourceConflict",
-    "lifecycle.insufficient_identity_facts": "insufficientIdentityFacts",
-}
 _PUBLIC_ACKNOWLEDGEMENT_FIELDS = (
     "acknowledgement_id",
     "reason",
@@ -187,45 +165,6 @@ _PUBLIC_ACKNOWLEDGEMENT_FIELDS = (
     "stale",
     "acknowledged_at",
     "reopened_at",
-)
-_PUBLIC_PROPOSAL_FIELDS = (
-    "proposal_id",
-    "action_type",
-    "status",
-    "projected_block_reason",
-    "replacement_ticker",
-)
-_PRIMARY_OBSERVATION_FIELDS = (
-    "ticker",
-    "issuer_name",
-    "filing_date",
-    "filing_form",
-    "filing_items",
-    "evidence_url",
-    "kinds",
-)
-_PRIMARY_CASE_FIELDS = (
-    "case_id",
-    "ticker",
-    "source_presence",
-    "workflow_state",
-    "issuer_name",
-    "filing_date",
-    "kinds",
-    "current_assessment",
-    "current_acknowledgement",
-    "active_sources",
-    "source_context",
-    "automation_tier",
-    "action_readiness",
-    "disposition",
-    "queue_bucket",
-    "disposition_reason",
-    "disposition_as_of",
-    "last_checked_at",
-    "next_check_at",
-    "source_family_status",
-    "sec_admission",
 )
 _PUBLIC_TRANSITION_FIELDS = (
     "transition_id",
@@ -461,46 +400,19 @@ def _closed_fields(
     return {field: row[field] for field in fields if field in row}
 
 
-def _project_assessment(
-    row: Mapping[str, object], *, audit: bool
-) -> dict[str, object]:
-    fields = _PUBLIC_ASSESSMENT_FIELDS if audit else _PRIMARY_ASSESSMENT_FIELDS
-    projected = _closed_fields(row, fields)
-    if audit:
-        citations = []
-        for raw in row.get("citations", []):
-            if not isinstance(raw, Mapping):
-                raise ValueError("assessment_citation")
-            citations.append(
-                _closed_fields(
-                    raw,
-                    (
-                        "reference_kind",
-                        "evidence_id",
-                        "cited_content_sha256",
-                    ),
-                )
-            )
-        projected["citations"] = citations
-    elif row.get("author") == "automation":
-        projected["automation_narrative"] = _AUTOMATION_NARRATIVE_KEYS.get(
-            str(row.get("rule_id") or ""), "unknownRule"
-        )
-        if row.get("rule_id") == "lifecycle.provider_listing_status":
-            outcomes = set(row.get("outcomes") or ())
-            projected["automation_narrative"] = (
-                "terminalDelisting" if outcomes == {"listing_ended"} else
-                "noIdentityChange" if outcomes == {"no_tracked_security_change"} else
-                "simpleSymbolContinuation" if outcomes == {"symbol_changed"} else "insufficientIdentityFacts")
+def _project_assessment(row: Mapping[str, object]) -> dict[str, object]:
+    projected = _closed_fields(row, _PUBLIC_ASSESSMENT_FIELDS)
+    citations = []
+    for raw in row.get("citations", []):
+        if not isinstance(raw, Mapping):
+            raise ValueError("assessment_citation")
+        citations.append(_closed_fields(raw, ("reference_kind", "evidence_id", "cited_content_sha256")))
+    projected["citations"] = citations
     return projected
 
 
 def _project_acknowledgement(row: Mapping[str, object]) -> dict[str, object]:
     return _closed_fields(row, _PUBLIC_ACKNOWLEDGEMENT_FIELDS)
-
-
-def _project_proposal(row: Mapping[str, object]) -> dict[str, object]:
-    return _closed_fields(row, _PUBLIC_PROPOSAL_FIELDS)
 
 
 def _project_transition_preview(value: object) -> dict[str, object]:
@@ -623,95 +535,6 @@ def _bounded_rows(
     return ordered[-_DETAIL_HISTORY_LIMIT:], len(values)
 
 
-def _listing_corroboration(
-    evidence: Iterable[Mapping[str, object]],
-    *, ticker: str,
-) -> dict[str, object | None]:
-    snapshots: dict[str, Mapping[str, object]] = {}
-    for row in evidence:
-        if row.get("source_family") != "listing_authority":
-            continue
-        listing = row.get("listing")
-        if not isinstance(listing, Mapping):
-            continue
-        if listing.get("candidate_ticker") != ticker:
-            continue
-        authority = str(listing.get("authority") or "")
-        if authority in {"nasdaq_trader", "massive", "eodhd"}:
-            def priority(item):
-                return (str(item.get("source_as_of") or ""), {"active": 3, "inactive": 2, "unverified": 1, "not_found": 0}.get(item.get("listing_status"), -1))
-            if authority not in snapshots or priority(listing) > priority(snapshots[authority]):
-                snapshots[authority] = listing
-
-    def compact(authority: str) -> dict[str, object] | None:
-        listing = snapshots.get(authority)
-        if listing is None:
-            return None
-        return _closed_fields(
-            listing,
-            (
-                "listing_status",
-                "source_as_of",
-                "provider_last_updated_utc",
-            ),
-        )
-
-    return {
-        "nasdaq_trader": compact("nasdaq_trader"),
-        "massive": compact("massive"),
-        **({"eodhd": compact("eodhd")} if "eodhd" in snapshots else {}),
-    }
-
-
-def project_security_lifecycle_case_detail(
-    case: Mapping[str, object],
-) -> dict[str, object]:
-    """Return the closed current-state DTO used by the browser drawer."""
-    active = project_active_security_lifecycle_case(case)
-    summary = _case_summary(active)
-    primary = _closed_fields(summary, _PRIMARY_CASE_FIELDS)
-    current_assessment = summary.get("current_assessment")
-    primary["current_assessment"] = (
-        _project_assessment(current_assessment, audit=False)
-        if isinstance(current_assessment, Mapping)
-        else None
-    )
-    current_acknowledgement = summary.get("current_acknowledgement")
-    primary["current_acknowledgement"] = (
-        _project_acknowledgement(current_acknowledgement)
-        if isinstance(current_acknowledgement, Mapping)
-        else None
-    )
-    observation = active.get("observation")
-    primary["observation"] = (
-        _closed_fields(observation, _PRIMARY_OBSERVATION_FIELDS)
-        if isinstance(observation, Mapping)
-        else None
-    )
-    proposals = []
-    for raw in active.get("proposals", []):
-        if not isinstance(raw, Mapping):
-            raise ValueError("proposal")
-        proposals.append(_project_proposal(raw))
-    primary["proposals"] = proposals
-    primary["ticker_transition"] = _project_transition(
-        active.get("ticker_transition")
-    )
-    statuses = primary.get("source_family_status")
-    if not isinstance(statuses, Mapping):
-        raise ValueError("source_family_status")
-    primary["corroboration"] = {
-        "regulator": statuses.get("regulator"),
-        **_listing_corroboration(active.get("evidence", []), ticker=str(active["ticker"])),
-        "ibkr": statuses.get("market_infrastructure"),
-    }
-    run = current_automation_run(case)
-    primary["current_blockers"] = [
-        project_automation_blocker(row) for row in run.get("blockers", ())
-    ] if run is not None and run.get("status") == "blocked" else []
-    return primary
-
-
 def project_security_lifecycle_case_audit(
     case: Mapping[str, object],
 ) -> dict[str, object]:
@@ -726,7 +549,7 @@ def project_security_lifecycle_case_audit(
             row, _PUBLIC_AUTOMATION_FACT_FIELDS
         ),
         "evidence": _project_audit_evidence,
-        "assessment_history": lambda row: _project_assessment(row, audit=True),
+        "assessment_history": _project_assessment,
         "acknowledgement_history": _project_acknowledgement,
     }
     audit: dict[str, object] = {
@@ -1208,9 +1031,6 @@ class SecurityLifecycleReadService:
                 return {**case, **_case_summary(case)}
         raise KeyError("case_not_found")
 
-    def get_case_detail(self, case_id: str) -> dict[str, object]:
-        return project_security_lifecycle_case_detail(self.get_case(case_id, include_archived=True))
-
     def get_case_audit(self, case_id: str) -> dict[str, object]:
         return project_security_lifecycle_case_audit(self.get_case(case_id, include_archived=True))
 
@@ -1309,5 +1129,4 @@ __all__ = [
     "list_security_lifecycle_reviews",
     "project_active_security_lifecycle_case",
     "project_security_lifecycle_case_audit",
-    "project_security_lifecycle_case_detail",
 ]

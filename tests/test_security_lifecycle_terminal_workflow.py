@@ -265,8 +265,8 @@ def test_no_timeline_listing_retirement_reaches_decision_proposal_and_preview(tm
     from src.tools.security_lifecycle_tools import SecurityLifecycleReadService
     detail = SecurityLifecycleReadService(
         market_db_path=str(c["market"]), profile_db_path=str(c["profile"]), source_loader=c["sources"],
-    ).get_case_detail(c["case_id"])
-    assert detail["current_blockers"] == []
+    ).get_case(c["case_id"])
+    assert not any(run["blockers"] for run in detail["automation_runs"])
     assert detail["current_assessment"]["outcomes"] == ["listing_ended"]
     assert any(row["action_type"] == "notify" for row in detail["proposals"])
     assert "OLD" in c["sources"]()

@@ -122,8 +122,3 @@ def latest(ticker: str, service=Depends(get_ticker_identity_service)):
         row = InvestigationStore(service.profile_db_path).latest(ticker)
         return None if row is None else project_job(row, at=now(service))
     return operation(read)
-
-
-@router.get("/runs/{run_id}")
-def archived_run(run_id: str, service=Depends(get_ticker_identity_service)):
-    return operation(lambda: project_job(InvestigationStore(service.profile_db_path).read(run_id, include_sources=False), at=now(service)))
