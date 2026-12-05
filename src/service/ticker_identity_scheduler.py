@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 import json
 from datetime import datetime, timezone
 import logging
@@ -35,26 +35,6 @@ _RUNNER_REASONS = TICKER_IDENTITY_STORE_UNAVAILABLE_REASONS | frozenset(
 )
 _FAILURE_STATUSES = frozenset({"partial", "unavailable"})
 _INCIDENT_RECONCILIATION_VERSION = 1
-
-
-class AutomationTransitionMutationDisabled(RuntimeError):
-    """The operator disabled automation after this row was selected."""
-
-
-class AutomationTransitionMutationAuthorityUnavailable(RuntimeError):
-    """The automation mutation authority could not be read."""
-
-
-def _mutation_allowed(callback: Callable[[], bool]) -> bool:
-    try:
-        allowed = callback()
-    except AutomationTransitionMutationAuthorityUnavailable:
-        raise
-    except Exception as exc:
-        raise AutomationTransitionMutationAuthorityUnavailable() from exc
-    if not isinstance(allowed, bool):
-        raise AutomationTransitionMutationAuthorityUnavailable()
-    return allowed
 
 
 def _service() -> TickerIdentityService:
@@ -545,17 +525,11 @@ def record_ticker_identity_scheduler_result(
 
 def run_due_ticker_identity_transitions(
     *,
-    allow_automation_approved: bool,
-    transition_mutation_allowed: Callable[[], bool],
     limit: int = _DEFAULT_LIMIT,
     now: datetime | None = None,
 ) -> dict:
     """Run a bounded due batch without importing or calling data providers."""
 
-    if not isinstance(allow_automation_approved, bool):
-        raise ValueError("allow_automation_approved")
-    if not callable(transition_mutation_allowed):
-        raise TypeError("transition_mutation_allowed")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10:
         raise ValueError("limit")
     instant = now or datetime.now(timezone.utc)
@@ -565,7 +539,6 @@ def run_due_ticker_identity_transitions(
         due = service.list_due_transitions(
             on_date=on_date,
             limit=limit,
-            allow_automation_approved=allow_automation_approved,
         )
     except TickerIdentityStoreUnavailable as exc:
         status = (
@@ -576,31 +549,19 @@ def run_due_ticker_identity_transitions(
         return _empty_summary(
             status=status,
             reason=exc.reason,
-            recovery_eligible=allow_automation_approved,
+            recovery_eligible=False,
         )
 
-    summary = _empty_summary(recovery_eligible=allow_automation_approved)
+    summary = _empty_summary(recovery_eligible=False)
     summary["due"] = len(due)
     summary["transition_ids"] = [str(row["transition_id"]) for row in due]
-    authority_failure_ids: list[str] = []
-    execution_failure_ids: list[str] = []
     for transition in due:
         transition_id = str(transition["transition_id"])
         try:
-            approval_authority = transition.get("approval_authority")
-            if approval_authority not in {"attended_user", "automation_policy"}:
+            if transition.get("approval_authority") != "attended_user":
                 raise ValueError("transition_approval_authority")
 
-            def before_write(
-                *,
-                transition_id=transition_id,
-                approval_authority=approval_authority,
-            ) -> None:
-                if (
-                    approval_authority == "automation_policy"
-                    and not _mutation_allowed(transition_mutation_allowed)
-                ):
-                    raise AutomationTransitionMutationDisabled()
+            def before_write(*, transition_id=transition_id) -> None:
                 require_profile_state_write(
                     "execute_approved_ticker_transition",
                     {"transition_id": transition_id},
@@ -626,18 +587,6 @@ def run_due_ticker_identity_transitions(
                 summary["needs_review"] += 1
             else:
                 raise ValueError("unsupported_transition_result")
-        except AutomationTransitionMutationDisabled:
-            summary["deferred_transition_ids"].append(transition_id)
-            continue
-        except AutomationTransitionMutationAuthorityUnavailable as exc:
-            logger.warning(
-                "ticker transition execution failed transition_id=%s code=%s",
-                transition_id,
-                type(exc).__name__,
-            )
-            summary["failed_transition_ids"].append(transition_id)
-            authority_failure_ids.append(transition_id)
-            continue
         except Exception as exc:  # one plan must never stop later plans
             logger.warning(
                 "ticker transition execution failed transition_id=%s code=%s",
@@ -645,23 +594,14 @@ def run_due_ticker_identity_transitions(
                 type(exc).__name__,
             )
             summary["failed_transition_ids"].append(transition_id)
-            execution_failure_ids.append(transition_id)
             continue
     if summary["failed_transition_ids"]:
         summary["status"] = "partial"
-        if execution_failure_ids:
-            summary["reason"] = "transition_execution_failed"
-        elif authority_failure_ids:
-            summary["reason"] = "transition_mutation_authority_unavailable"
-    elif summary["deferred_transition_ids"]:
-        summary["status"] = "deferred"
-        summary["reason"] = "transition_mutation_disabled"
+        summary["reason"] = "transition_execution_failed"
     return summary
 
 
 __all__ = [
-    "AutomationTransitionMutationAuthorityUnavailable",
-    "AutomationTransitionMutationDisabled",
     "record_ticker_identity_scheduler_result",
     "run_due_ticker_identity_transitions",
     "ticker_identity_scheduler_failure",

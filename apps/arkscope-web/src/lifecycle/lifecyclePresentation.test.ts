@@ -401,7 +401,7 @@ describe("Lifecycle presentation", () => {
     const error = Object.assign(new Error("token=private /home/private/profile.db"), {
       status: 503,
       code: "security_lifecycle_profile_store_unavailable",
-      path: "/security-lifecycle/cases?token=private",
+      path: "/security-lifecycle/reviews?token=private",
       diagnostic: "sqlite3 at /home/private/profile.db",
     });
 

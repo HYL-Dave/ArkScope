@@ -97,7 +97,7 @@ def test_confirmation_applies_exact_reviewed_action_with_one_command(tmp_path, a
 def test_existing_acceptance_is_not_a_confirmation_and_cannot_schedule(tmp_path):
     c = context(tmp_path, accepted=True)
     prepare(c)
-    assert c["service"].list_due_transitions(on_date="2026-09-05", limit=20, allow_automation_approved=True) == []
+    assert c["service"].list_due_transitions(on_date="2026-09-05", limit=20, ) == []
     assert "OLD" in c["sources"]()
 
 
@@ -250,8 +250,8 @@ def test_scheduled_review_preserves_due_runner_result_contract(tmp_path, monkeyp
         ProfileStateStore(c["profile"]).set_universe_hidden("OLD", True)
     c["now"][0] = "2026-09-05T13:00:00Z"
     monkeypatch.setattr(scheduler, "_service", lambda: c["service"])
-    result = scheduler.run_due_ticker_identity_transitions(allow_automation_approved=False,
-        transition_mutation_allowed=lambda: False, now=datetime.fromisoformat(c["now"][0].replace("Z", "+00:00")))
+    result = scheduler.run_due_ticker_identity_transitions(
+        now=datetime.fromisoformat(c["now"][0].replace("Z", "+00:00")))
     assert result["status"] == "succeeded", result
     assert result["failed_transition_ids"] == []
     assert result["needs_review"] == int(changed)
@@ -414,16 +414,15 @@ def test_old_accepted_assessment_is_not_new_web_action_consent(tmp_path):
     assert rows(c) == before
 
 
-def test_legacy_and_automation_approval_cannot_forge_new_confirmation(tmp_path):
+def test_legacy_approval_cannot_forge_new_confirmation(tmp_path):
     from src.ticker_identity_transition import TickerIdentityTransitionStore
 
     c = context(tmp_path, accepted=True)
     legacy = c["service"].preview_case(c["case_id"], options=c["options"])
     with sqlite3.connect(c["profile"]) as conn:
         store = TickerIdentityTransitionStore(conn)
-        for method in (store.approve, store.approve_automation):
-            with pytest.raises(ValueError, match="review_confirmation_command_required"):
-                method(preview={**legacy, "review_confirmation": {}}, approved_preview_sha256=legacy["preview_sha256"])
+        with pytest.raises(ValueError, match="review_confirmation_command_required"):
+            store.approve(preview={**legacy, "review_confirmation": {}}, approved_preview_sha256=legacy["preview_sha256"])
         assert conn.execute("SELECT COUNT(*) FROM ticker_identity_transitions").fetchone()[0] == 0
 
 
@@ -637,7 +636,7 @@ def test_connection_taking_primitives_require_an_actual_caller_transaction(tmp_p
                 investigation.generate_action_proposals(case_id=c["case_id"], observation_fingerprint_sha256=preview["observation_fingerprint_sha256"],
                     sources_by_ticker=c["sources"](), at=c["now"][0], _caller_transaction=True)
             elif operation == "approve":
-                transitions._approve(preview=preview, approved_preview_sha256=preview["preview_sha256"], automation=False, _caller_transaction=True)
+                transitions._approve(preview=preview, approved_preview_sha256=preview["preview_sha256"], _caller_transaction=True)
             else:
                 transitions.apply("no-transition", current_preview=preview, expected_preview_sha256=preview["preview_sha256"], trigger="attended_user", _caller_transaction=True)
     assert rows(c) == before
@@ -684,11 +683,8 @@ def test_unavailable_source_context_has_no_confirmable_fallback(tmp_path, monkey
     assert rows(c) == before
 
 
-@pytest.mark.parametrize("authority,reviewed", (
-    ("attended_user", True), ("automation_policy", True),
-    ("attended_user", False), ("automation_policy", False),
-))
-def test_legacy_reapproval_cannot_discard_an_action_confirmation(tmp_path, monkeypatch, authority, reviewed):
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_legacy_reapproval_cannot_discard_an_action_confirmation(tmp_path, monkeypatch, reviewed):
     from tests.test_security_lifecycle_terminal_workflow import prepare_snapshot
 
     c = setup_workflow(tmp_path, assess=False)
@@ -706,14 +702,8 @@ def test_legacy_reapproval_cannot_discard_an_action_confirmation(tmp_path, monke
     before = rows(c)
 
     def legacy_approval():
-        if authority == "attended_user":
-            return c["service"].approve_case(c["case_id"], options=options,
-                preview_sha256=preview["preview_sha256"], before_write=lambda: None)
-        return c["service"].approve_automation_case(c["case_id"], request={
-            "transition_kind": preview["transition_kind"], "source_ticker": preview["source_ticker"],
-            "successor_ticker": preview["successor_ticker"], "effective_date": preview["execute_on"],
-            "outcomes": preview["outcomes"],
-        })
+        return c["service"].approve_case(c["case_id"], options=options,
+            preview_sha256=preview["preview_sha256"], before_write=lambda: None)
 
     if reviewed:
         with pytest.raises(ValueError, match="review_confirmation_command_required"):
@@ -724,5 +714,5 @@ def test_legacy_reapproval_cannot_discard_an_action_confirmation(tmp_path, monke
         assert result["execute_on"] == "2026-09-06"
     else:
         result = legacy_approval()
-        assert result["status"] == "approved" and result["approval_authority"] == authority
+        assert result["status"] == "approved" and result["approval_authority"] == "attended_user"
         assert "review_confirmation" not in result["approved_preview"]

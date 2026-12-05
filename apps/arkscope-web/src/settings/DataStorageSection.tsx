@@ -9,10 +9,10 @@ import {
 import {
   DEFAULT_PRICE_LOOKBACK_DAYS,
   getMarketDataStatus,
-  listSecurityLifecycleCases,
+  getSecurityLifecycleCaseCounts,
   getTradingDayCoverage,
   type MarketDataStatus,
-  type SecurityLifecycleCaseListResponse,
+  type SecurityLifecycleCaseCounts,
   type TradingDayCoverage,
   type TradingDayRow,
 } from "../api";
@@ -167,8 +167,8 @@ function SecurityLifecyclePanel({
 }) {
   const { t } = useTranslation("settings");
   const { t: commonT } = useTranslation("common");
-  const [snapshot, setSnapshot] = useState<SecurityLifecycleCaseListResponse | null>(() => {
-    const inspected = settingsReadCache.inspect<SecurityLifecycleCaseListResponse>(
+  const [snapshot, setSnapshot] = useState<SecurityLifecycleCaseCounts | null>(() => {
+    const inspected = settingsReadCache.inspect<SecurityLifecycleCaseCounts>(
       "security_lifecycle",
     );
     if (inspected.status === "missing") return null;
@@ -183,7 +183,7 @@ function SecurityLifecyclePanel({
     setBusy(true);
     const result = await settingsReadCache.load(
       "security_lifecycle",
-      () => listSecurityLifecycleCases({ limit: 1 }),
+      () => getSecurityLifecycleCaseCounts(),
       { force },
     );
     if (result.status === "success") {

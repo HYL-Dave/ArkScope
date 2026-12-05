@@ -1109,116 +1109,6 @@ def _assessment_authority_matches(
     )
 
 
-def _automation_authority(
-    conn: sqlite3.Connection,
-    *,
-    preview: Mapping[str, object],
-    proposal_ids: list[str],
-) -> tuple[str, str, str, str]:
-    from src.security_lifecycle_decision_policy import (
-        AUTOMATION_POLICY_VERSION,
-        RULE_VERSIONS,
-    )
-    from src.security_lifecycle_fact_kernel import (
-        persisted_decision_provenance_sha256,
-    )
-
-    assessment_id = str(preview.get("assessment_id") or "")
-    cursor = conn.execute(
-        "SELECT a.case_id AS assessment_case_id,a.status AS assessment_status,"
-        "a.author,a.automation_method,"
-        "a.automation_run_id,a.acceptance_authority,a.rule_id,a.rule_version,"
-        "a.decision_provenance_sha256,"
-        "a.observation_fingerprint_sha256 AS assessment_observation_sha256,"
-        "a.evidence_set_sha256,r.case_id AS run_case_id,"
-        "r.status AS run_status,"
-        "r.observation_fingerprint_sha256 AS run_observation_sha256,"
-        "r.policy_version,r.decision_tier,r.action_readiness "
-        "FROM security_lifecycle_assessments AS a "
-        "LEFT JOIN security_lifecycle_automation_runs AS r "
-        "ON r.run_id=a.automation_run_id WHERE a.assessment_id=?",
-        (assessment_id,),
-    )
-    row = cursor.fetchone()
-    if row is None:
-        raise ValueError("automation_authority_changed")
-    names = [str(item[0]) for item in cursor.description or ()]
-    authority = {name: row[index] for index, name in enumerate(names)}
-    run_id = str(authority.get("automation_run_id") or "")
-    rule_id = str(authority.get("rule_id") or "")
-    rule_version = str(authority.get("rule_version") or "")
-    policy_version = str(authority.get("policy_version") or "")
-    provenance = str(authority.get("decision_provenance_sha256") or "")
-    expected = {
-        "case_id": str(preview.get("case_id") or ""),
-        "observation_fingerprint_sha256": str(
-            preview.get("observation_fingerprint_sha256") or ""
-        ),
-        "evidence_set_sha256": str(preview.get("evidence_set_sha256") or ""),
-    }
-    assessment_current = {
-        "assessment_id": assessment_id,
-        "observation_fingerprint_sha256": str(
-            authority.get("assessment_observation_sha256") or ""
-        ),
-        "evidence_set_sha256": str(authority.get("evidence_set_sha256") or ""),
-    }
-    coherent = (
-        authority.get("assessment_case_id") == expected["case_id"]
-        and authority.get("assessment_status") == "accepted"
-        and authority.get("author") == "automation"
-        and authority.get("automation_method") == "deterministic_rule"
-        and authority.get("acceptance_authority") == "automation_policy"
-        and run_id
-        and authority.get("run_case_id") == expected["case_id"]
-        and authority.get("run_status") == "succeeded"
-        and authority.get("run_observation_sha256")
-        == expected["observation_fingerprint_sha256"]
-        and authority.get("policy_version") == AUTOMATION_POLICY_VERSION
-        and authority.get("decision_tier") == "verified_automatic"
-        and authority.get("action_readiness") == "transition_eligible"
-        and RULE_VERSIONS.get(rule_id) == rule_version
-        and assessment_current["observation_fingerprint_sha256"]
-        == expected["observation_fingerprint_sha256"]
-        and assessment_current["evidence_set_sha256"] == expected["evidence_set_sha256"]
-        and assessment_fingerprint(assessment_current)
-        == preview.get("assessment_fingerprint_sha256")
-    )
-    if not coherent:
-        raise ValueError("automation_authority_changed")
-    if conn.execute(
-        "SELECT COUNT(*) FROM security_lifecycle_automation_run_blockers "
-        "WHERE automation_run_id=?",
-        (run_id,),
-    ).fetchone()[0]:
-        raise ValueError("automation_authority_changed")
-    try:
-        observed_provenance = persisted_decision_provenance_sha256(conn, run_id)
-    except (KeyError, ValueError):
-        raise ValueError("automation_authority_changed") from None
-    if provenance != observed_provenance:
-        raise ValueError("automation_authority_changed")
-
-    placeholders = ",".join("?" for _ in proposal_ids)
-    rows = conn.execute(
-        "SELECT proposal_id,case_id,assessment_id,status,source_ticker,"
-        "assessment_fingerprint_sha256 FROM security_lifecycle_action_proposals "
-        f"WHERE proposal_id IN ({placeholders}) ORDER BY proposal_id",
-        tuple(proposal_ids),
-    ).fetchall()
-    expected_proposals = sorted(proposal_ids)
-    if [str(row[0]) for row in rows] != expected_proposals or any(
-        str(row[1]) != expected["case_id"]
-        or str(row[2]) != assessment_id
-        or str(row[3]) != "proposed"
-        or _ticker(row[4]) != _ticker(preview.get("source_ticker"))
-        or str(row[5]) != preview.get("assessment_fingerprint_sha256")
-        for row in rows
-    ):
-        raise ValueError("automation_authority_changed")
-    return policy_version, rule_id, rule_version, provenance
-
-
 class TickerIdentityTransitionStore:
     """Durable approval state over a caller-owned profile connection."""
 
@@ -1471,16 +1361,7 @@ class TickerIdentityTransitionStore:
             raise RuntimeError("caller_transaction_open")
         self.conn.execute("BEGIN IMMEDIATE")
 
-    def _provider_guard(self, preview, *, at, automation, web_read=None):
-        if automation:
-            membership_blockers = _automatic_membership_guard(
-                self.conn,
-                source_ticker=preview["source_ticker"],
-                successor_ticker=preview.get("successor_ticker"),
-                transition_kind=preview["transition_kind"],
-            )
-            if membership_blockers:
-                return membership_blockers
+    def _provider_guard(self, preview, *, at, web_read=None):
         from src.sa_tracking_memberships import SaTrackingMembershipStore
         from src.security_lifecycle_provider_authority import provider_transition_guard
         from src.lifecycle_investigation.review import acceptance_for, investigation_transition_guard
@@ -1490,7 +1371,7 @@ class TickerIdentityTransitionStore:
             assessment = SecurityLifecycleInvestigationStore(self.conn).get_assessment(identity)
             return investigation_transition_guard(self.conn, assessment=assessment,
                 observation_sha256=preview["observation_fingerprint_sha256"], transition_kind=preview["transition_kind"],
-                successor_ticker=preview.get("successor_ticker"), at=at, automation=automation,
+                successor_ticker=preview.get("successor_ticker"), at=at,
                 confirmation=preview.get("review_confirmation"), require_confirmation=True, web_read=web_read)
         if not SaTrackingMembershipStore.installed(self.conn):
             return ()
@@ -1502,7 +1383,7 @@ class TickerIdentityTransitionStore:
         return provider_transition_guard(self.conn, ticker=preview["source_ticker"],
             observation_fingerprint_sha256=preview["observation_fingerprint_sha256"], transition_kind=preview["transition_kind"],
             successor_ticker=preview.get("successor_ticker"), effective_date=authority[2], at=at,
-            human_accepted=not automation and authority[1] == "human")
+            human_accepted=authority[1] == "human")
 
     @staticmethod
     def _dedupe_key(preview: Mapping[str, object]) -> str:
@@ -1542,7 +1423,6 @@ class TickerIdentityTransitionStore:
         *,
         preview: Mapping[str, object],
         approved_preview_sha256: str,
-        automation: bool,
         _caller_transaction: bool = False,
         web_read=None,
     ) -> dict:
@@ -1584,37 +1464,30 @@ class TickerIdentityTransitionStore:
         )
         dedupe_key = self._dedupe_key(preview)
         now = self._clock()
-        approval_authority = "attended_user"
-        automation_policy_version: str | None = None
-        rule_id: str | None = None
-        rule_version: str | None = None
-        decision_provenance = current_assessment_fingerprint
-
         if _caller_transaction:
             if not self.conn.in_transaction:
                 raise RuntimeError("caller_transaction_required")
         else:
             self._begin()
         try:
-            if not automation:
-                old = self.conn.execute(
-                    "SELECT approved_at FROM ticker_identity_transitions WHERE source_ticker=? "
-                    "AND approval_authority='automation_policy' AND status IN ('approved','needs_review')",
-                    (source_ticker,),
-                ).fetchall()
-                if old:
-                    from src.security_lifecycle_provider_snapshot import instant
-                    from src.security_lifecycle_provider_store import ProviderCheckStore
+            old = self.conn.execute(
+                "SELECT approved_at FROM ticker_identity_transitions WHERE source_ticker=? "
+                "AND approval_authority='automation_policy' AND status IN ('approved','needs_review')",
+                (source_ticker,),
+            ).fetchall()
+            if old:
+                from src.security_lifecycle_provider_snapshot import instant
+                from src.security_lifecycle_provider_store import ProviderCheckStore
 
-                    confirmation = preview.get("review_confirmation") or {}
-                    packet = confirmation.get("packet") or {}
-                    check = ProviderCheckStore.latest_for_connection(self.conn, source_ticker)
-                    if (confirmation.get("actor") != "attended_user" or not check
-                            or not _caller_transaction or packet.get("provider_check_sha256") != check["digest"]
-                            or packet.get("provider_observed_at") != check["at"]
-                            or any(instant(check["at"]) <= instant(row[0]) for row in old)):
-                        raise ValueError("fresh_provider_review_required")
-            if self._provider_guard(preview, at=now, automation=automation, web_read=web_read):
+                confirmation = preview.get("review_confirmation") or {}
+                packet = confirmation.get("packet") or {}
+                check = ProviderCheckStore.latest_for_connection(self.conn, source_ticker)
+                if (confirmation.get("actor") != "attended_user" or not check
+                        or not _caller_transaction or packet.get("provider_check_sha256") != check["digest"]
+                        or packet.get("provider_observed_at") != check["at"]
+                        or any(instant(check["at"]) <= instant(row[0]) for row in old)):
+                    raise ValueError("fresh_provider_review_required")
+            if self._provider_guard(preview, at=now, web_read=web_read):
                 raise ValueError("preview_changed")
             if not _assessment_authority_matches(
                 self.conn,
@@ -1625,18 +1498,6 @@ class TickerIdentityTransitionStore:
                 assessment_fingerprint_sha256=current_assessment_fingerprint,
             ):
                 raise ValueError("preview_changed")
-            if automation:
-                (
-                    automation_policy_version,
-                    rule_id,
-                    rule_version,
-                    decision_provenance,
-                ) = _automation_authority(
-                    self.conn,
-                    preview=preview,
-                    proposal_ids=proposal_ids,
-                )
-                approval_authority = "automation_policy"
             expected_profile_digest = _sha256(
                 "profile_state_sha256", preview.get("profile_state_sha256")
             )
@@ -1656,7 +1517,7 @@ class TickerIdentityTransitionStore:
             if row is not None:
                 existing = self._row(cursor, row)
                 transition_id = str(existing["transition_id"])
-                if not automation and existing["approval_authority"] == "automation_policy":
+                if existing["approval_authority"] == "automation_policy":
                     raise ValueError("fresh_provider_review_required")
                 if ("review_confirmation" in self.get(transition_id)["approved_preview"]
                         and "review_confirmation" not in preview):
@@ -1674,8 +1535,7 @@ class TickerIdentityTransitionStore:
                     "unhide_successor=?,approved_observation_fingerprint_sha256=?,"
                     "approved_assessment_fingerprint_sha256=?,"
                     "approved_preview_sha256=?,approved_preview_json=?,"
-                    "approval_authority=?,automation_policy_version=?,"
-                    "rule_id=?,rule_version=?,decision_provenance_sha256=?,"
+                    "decision_provenance_sha256=?,"
                     "approved_at=?,updated_at=? WHERE transition_id=?",
                     (
                         proposal_ids_json,
@@ -1688,11 +1548,7 @@ class TickerIdentityTransitionStore:
                         current_assessment_fingerprint,
                         digest,
                         preview_json,
-                        approval_authority,
-                        automation_policy_version,
-                        rule_id,
-                        rule_version,
-                        decision_provenance,
+                        current_assessment_fingerprint,
                         now,
                         now,
                         transition_id,
@@ -1712,7 +1568,7 @@ class TickerIdentityTransitionStore:
                     "approval_authority,automation_policy_version,rule_id,rule_version,"
                     "decision_provenance_sha256) "
                     "VALUES (?,?,?,?,?,?,'approved',?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,"
-                    "NULL,NULL,NULL,?,?,?,?,?)",
+                    "NULL,NULL,NULL,'attended_user',NULL,NULL,NULL,?)",
                     (
                         transition_id,
                         case_id,
@@ -1731,11 +1587,7 @@ class TickerIdentityTransitionStore:
                         preview_json,
                         now,
                         now,
-                        approval_authority,
-                        automation_policy_version,
-                        rule_id,
-                        rule_version,
-                        decision_provenance,
+                        current_assessment_fingerprint,
                     ),
                 )
             if not _caller_transaction:
@@ -1756,21 +1608,6 @@ class TickerIdentityTransitionStore:
         return self._approve(
             preview=preview,
             approved_preview_sha256=approved_preview_sha256,
-            automation=False,
-        )
-
-    def approve_automation(
-        self,
-        *,
-        preview: Mapping[str, object],
-        approved_preview_sha256: str,
-    ) -> dict:
-        if "review_confirmation" in preview:
-            raise ValueError("review_confirmation_command_required")
-        return self._approve(
-            preview=preview,
-            approved_preview_sha256=approved_preview_sha256,
-            automation=True,
         )
 
     def list_due(
@@ -1778,7 +1615,6 @@ class TickerIdentityTransitionStore:
         *,
         on_date: str,
         limit: int,
-        allow_automation_approved: bool,
     ) -> list[dict]:
         try:
             if date.fromisoformat(on_date).isoformat() != on_date:
@@ -1787,18 +1623,9 @@ class TickerIdentityTransitionStore:
             raise ValueError("on_date") from exc
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("limit")
-        if not isinstance(allow_automation_approved, bool):
-            raise ValueError("allow_automation_approved")
-        authority_predicate = (
-            ""
-            if allow_automation_approved
-            else " AND approval_authority='attended_user'"
-        )
         cursor = self.conn.execute(
             "SELECT transition_id FROM ticker_identity_transitions "
-            "WHERE status='approved' AND execute_on<=? "
-            + authority_predicate
-            + " "
+            "WHERE status='approved' AND execute_on<=? AND approval_authority='attended_user' "
             "ORDER BY execute_on,approved_at,transition_id LIMIT ?",
             (on_date, limit),
         )
@@ -2062,7 +1889,7 @@ class TickerIdentityTransitionStore:
                     transition["approved_assessment_fingerprint_sha256"]
                 ),
             )
-            provider_blockers = self._provider_guard(current_preview, at=now, automation=transition["approval_authority"] == "automation_policy", web_read=web_read)
+            provider_blockers = self._provider_guard(current_preview, at=now, web_read=web_read)
             if (
                 not current_preview_valid
                 or current_digest != transition["approved_preview_sha256"]

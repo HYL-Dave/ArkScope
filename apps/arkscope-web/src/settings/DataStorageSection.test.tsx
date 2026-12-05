@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   MarketDataStatus,
-  SecurityLifecycleCaseListResponse,
+  SecurityLifecycleCaseCounts,
   TradingDayCoverage,
 } from "../api";
 import { createSettingsReadCache } from "./settingsReadCache";
@@ -32,11 +32,8 @@ const EMPTY_MARKET_STATUS: MarketDataStatus = {
   routing_enabled: true,
 };
 
-const CASES: SecurityLifecycleCaseListResponse = {
-  cases: [],
+const CASES: SecurityLifecycleCaseCounts = {
   count: 9,
-  queue_counts: { attention: 2, monitoring: 5, history: 2 },
-  admission_counts: { admitted: 2, needs_review: 1, pending: 6, screened_out: 3 },
   data_integrity: { source_missing_count: 1 },
 };
 
@@ -69,7 +66,7 @@ vi.mock("../api", async (importOriginal) => {
     }, observed_at: null, coverage: {}, gaps: [], next_cursor: null })),
     getMarketDataStatus: vi.fn(async () => EMPTY_MARKET_STATUS),
     getFinancialCoverage: vi.fn(async () => coverageFixture()),
-    listSecurityLifecycleCases: vi.fn(async () => CASES),
+    getSecurityLifecycleCaseCounts: vi.fn(async () => CASES),
     getTradingDayCoverage: vi.fn(async () => COVERAGE),
     getPriceRepairOperations: vi.fn(async () => ({ version: 1, operations: [], total: 0, offset: 0, has_more: false })),
     getSchedule: vi.fn(async () => ({ sources: { ibkr_prices: { running: false } } })),
@@ -79,7 +76,7 @@ vi.mock("../api", async (importOriginal) => {
 import {
   getMarketDataStatus,
   getTradingDayCoverage,
-  listSecurityLifecycleCases,
+  getSecurityLifecycleCaseCounts,
 } from "../api";
 import { DataStorageSection } from "./DataStorageSection";
 
@@ -226,8 +223,8 @@ describe("DataStorageSection coverage and lifecycle navigation", () => {
     await act(async () => refresh!.click());
     await flush();
 
-    expect(listSecurityLifecycleCases).toHaveBeenCalledTimes(2);
-    expect(listSecurityLifecycleCases).toHaveBeenLastCalledWith({ limit: 1 });
+    expect(getSecurityLifecycleCaseCounts).toHaveBeenCalledTimes(2);
+    expect(getSecurityLifecycleCaseCounts).toHaveBeenLastCalledWith();
   });
 
 });

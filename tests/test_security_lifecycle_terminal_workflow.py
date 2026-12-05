@@ -96,12 +96,13 @@ def confirm_snapshot(c, packet):
 
 def seed_legacy_approval(c):
     """Seed a historical policy receipt for read, veto and reversal tests."""
+    from tests.ticker_receipt_fixture import seed_policy_receipt
+
     packet = prepare_snapshot(c)
     options = TransitionOptions(execute_on=packet["options"]["execute_on"])
     preview = c["service"].preview_case(c["case_id"], options=options)
     with sqlite3.connect(c["profile"]) as conn:
-        return TickerIdentityTransitionStore(conn, clock=lambda: c["now"][0]).approve_automation(
-            preview=preview, approved_preview_sha256=preview["preview_sha256"])
+        return seed_policy_receipt(conn, preview, c["now"][0])
 
 
 @pytest.mark.parametrize("ticker,ended", [("ARCH", "2025-01-15"), ("LTHM", "2024-01-05"), ("TA", "2023-05-16")])

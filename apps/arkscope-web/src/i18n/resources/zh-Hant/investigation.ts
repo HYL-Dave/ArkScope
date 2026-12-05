@@ -61,6 +61,7 @@ export default {
     review_changed: "追蹤狀態或證據已改變，請重新預覽後再確認。",
     provider_review_ineligible: "上市狀態觀測尚不足以支持變更追蹤。請檢查來源或調查未釐清的問題。",
     provider_recheck_required: "請先按「檢查來源」，完成後再開啟預覽。追蹤未變更。",
+    archived_investigation_read_only: "歷史模型調查不能核准新的追蹤變更。請先檢查行情來源，再重新確認。",
     fresh_provider_review_required: "請重新檢查來源並確認新的預覽；舊自動核准不能直接執行。",
     provider_review_unavailable: "無法準備來源判定的預覽，沒有變更追蹤。",
     provider_snapshot_changed: "已保存的上市狀態觀測已改變，請重新整理並取得新預覽。",

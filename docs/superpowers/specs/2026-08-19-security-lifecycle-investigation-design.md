@@ -714,28 +714,11 @@ the bounds.
 
 ### 6.1 Local API
 
-The following route inventory records the original design, not a current API
-contract. Manual evidence submission has been retired.
-
-```text
-GET  /security-lifecycle/cases
-GET  /security-lifecycle/cases/{case_id}
-POST /security-lifecycle/cases/{case_id}/investigations
-GET  /security-lifecycle/investigations/{run_id}
-POST /security-lifecycle/cases/{case_id}/assessments
-POST /security-lifecycle/assessments/{assessment_id}/accept
-POST /security-lifecycle/cases/{case_id}/acknowledgements
-POST /security-lifecycle/acknowledgements/{acknowledgement_id}/reopen
-POST /security-lifecycle/action-proposals/{proposal_id}/dismiss
-```
-
-Case/evidence/acknowledgement/assessment/proposal writes are additive analysis
-records and call `db_write` even though their durable store is
-`profile_state.db`; permission class follows behavioral meaning, not filename.
-Any future tracked-universe action calls `profile_state_write` separately.
-
-The old event-review and relationship-review routes retire atomically with their
-frontend consumers. No compatibility alias or hidden fallback remains.
+The original case queue and its assessment, acknowledgement, and proposal commands
+are retired. Settings reads `GET /security-lifecycle/case-counts` for the two
+storage counts; the Universe review and manual provider-confirmation paths are
+separate. Existing investigations remain readable at
+`GET /security-lifecycle/investigations/{run_id}`. No historical data is removed.
 
 ### 6.2 Agent-facing tools
 

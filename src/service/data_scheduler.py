@@ -1752,8 +1752,6 @@ def tick_once(now: Optional[datetime] = None, *, fire=None) -> List[str]:
     try:
         transition_result = run_due_ticker_identity_transitions(
             now=now,
-            allow_automation_approved=False,
-            transition_mutation_allowed=lambda: False,
         )
     except Exception as exc:  # lifecycle work must not stop provider scheduling
         logger.warning(

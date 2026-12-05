@@ -5,7 +5,7 @@ import { getInvestigationTargets, latestInvestigation, listTickerIdentityTransit
   acknowledgeTickerIdentityTransitionActivity, reverseTickerIdentityTransition, getInvestigationProviders, checkInvestigationProviders,
   getInvestigationActions, cancelTickerIdentityTransition, retryTickerIdentityTransition,
   prepareInvestigationProviders, confirmLifecycleReview,
-  type RuntimeConfig, type LifecycleReviewPacket, type TickerIdentityTransitionPreviewOptions } from "../api";
+  type LifecycleReviewPacket, type TickerIdentityTransitionPreviewOptions } from "../api";
 import { Button, IconButton } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ExecutionSource } from "../ExecutionSource";
@@ -18,7 +18,7 @@ import type { InvestigationRun, InvestigationProviders, InvestigationAction } fr
 function errorCode(value: unknown): string { return value && typeof value === "object" && "code" in value && typeof value.code === "string" ? value.code : "investigation_unavailable"; }
 
 export function LifecycleView({ initialTicker = null, initialCaseId = null }: {
-  initialTicker?: string | null; initialCaseId?: string | null; runtime?: RuntimeConfig | null;
+  initialTicker?: string | null; initialCaseId?: string | null;
 }) {
   const { i18n } = useTranslation("explore"), locale = i18n.resolvedLanguage === "en" ? "en" : "zh-Hant";
   const copy = investigationCopy(locale);
@@ -78,13 +78,14 @@ function PendingActions({ locale, trackedTargets, onTarget, onChanged }: {
   if (!rows.length && !error) return null;
   return <section className="investigation-pending"><h3>{copy.pendingActions}</h3>{error && <p role="alert">{investigationReason(error, locale)}</p>}
     {rows.map(item => {
-      const legacyTracked = item.state === "legacy_reapproval" ? trackedTargets?.some(t => t.ticker === item.source_ticker) : undefined;
+      const canRecheck = item.state === "legacy_reapproval" || item.state === "blocked";
+      const tracked = canRecheck ? trackedTargets?.some(t => t.ticker === item.source_ticker) : undefined;
       const label = item.state !== "legacy_reapproval" ? current.states[item.state]
-        : legacyTracked === false ? copy.legacyUntracked : copy.legacyReapproval;
+        : tracked === false ? copy.legacyUntracked : copy.legacyReapproval;
       return <div key={item.transition_id} className="investigation-pending-row"><span>{item.source_ticker}{item.successor_ticker && <> / {item.successor_ticker}</>}</span>
         <span>{label} · {item.execute_on}</span><div className="lifecycle-commands">
           {item.state === "approved" && <Button icon={<Play size={14} />} disabled={busy} onClick={() => setCommand({ item, kind: "resume" })}>{current.resume}</Button>}
-          {(item.state === "blocked" || legacyTracked === true) && <Button icon={<Search size={14} />} disabled={busy} onClick={() => onTarget(item.source_ticker)}>{copy.selectForCheck}</Button>}
+          {tracked === true && <Button icon={<Search size={14} />} disabled={busy} onClick={() => onTarget(item.source_ticker)}>{copy.selectForCheck}</Button>}
           <Button icon={<X size={14} />} disabled={busy} onClick={() => setCommand({ item, kind: "cancel" })}>{current.cancel}</Button>
         </div></div>;
     })}

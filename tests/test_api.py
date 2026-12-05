@@ -167,7 +167,7 @@ def test_local_runtime_lifespan_starts_scheduler_and_enumerates_routes(
 ):
     observed = _run_local_runtime_lifespan(monkeypatch, tmp_path)
 
-    assert len(observed["routes"]) == 259
+    assert len(observed["routes"]) == 253
     assert {
         f"{method}\t/sa/article-review{path}\tsrc.api.routes.sa_article_review\t{name}"
         for method, path, name in (

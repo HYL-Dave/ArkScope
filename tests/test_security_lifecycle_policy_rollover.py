@@ -45,8 +45,6 @@ def _run_due(c, monkeypatch):
     monkeypatch.setattr(scheduler, "_service", lambda: c["service"])
     monkeypatch.setattr(scheduler, "require_profile_state_write", lambda *args, **kwargs: None)
     return scheduler.run_due_ticker_identity_transitions(
-        allow_automation_approved=False,
-        transition_mutation_allowed=lambda: True,
         now=datetime.fromisoformat(c["now"][0].replace("Z", "+00:00")),
     )
 

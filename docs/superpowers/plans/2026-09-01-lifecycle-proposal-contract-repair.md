@@ -64,9 +64,8 @@ Expected: all tests pass.
 - Test: `apps/arkscope-web/src/lifecycle/LifecycleView.test.tsx`
 - Test: `apps/arkscope-web/src/api.test.ts`
 
-**Interfaces:**
-- Consumes: unknown JSON from `GET /security-lifecycle/cases/{case_id}`.
-- Produces: a validated `SecurityLifecycleCaseDetail`; proposal entries match the five-field backend DTO.
+**Historical scope:** This section describes the former case-detail queue and
+proposal DTO; the operator-facing HTTP detail and mutation routes are retired.
 
 - [ ] **Step 1: Write a failing BLBD-shaped render test**
 
@@ -86,16 +85,8 @@ response error shape.
 
 Run: `npm test -- --run src/api.test.ts src/lifecycle/LifecycleView.test.tsx`
 
-Expected: the BLBD-shaped render fails at `source_snapshot.map`; parser tests
-fail because `getSecurityLifecycleCase` currently performs only a TypeScript
-cast.
-
-- [ ] **Step 4: Implement the minimal client contract**
-
-Remove the source-snapshot paragraph, narrow
-`SecurityLifecycleActionProposal`, add the case-detail parser following the
-existing closed parser helpers in `api.ts`, and route
-`getSecurityLifecycleCase` through it.
+The parser and screen targeted by these two steps were subsequently retired
+with the case queue; do not recreate them from this historical plan.
 
 - [ ] **Step 5: Run frontend tests, typecheck, and build**
 

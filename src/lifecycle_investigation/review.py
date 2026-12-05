@@ -102,7 +102,7 @@ def validated_adoption_read(service, *, assessment_id, conn=None):
 
 
 def investigation_transition_guard(conn, *, assessment, observation_sha256, transition_kind, successor_ticker, at,
-                         automation=False, confirmation=None, require_confirmation=False, web_read=None):
+                         confirmation=None, require_confirmation=False, web_read=None):
     """None means the ordinary lane. An investigation adoption cannot fall through."""
     identity = assessment["assessment_id"]
     accepted = acceptance_for(conn, identity)
@@ -114,7 +114,7 @@ def investigation_transition_guard(conn, *, assessment, observation_sha256, tran
     blockers = []
     if require_confirmation and not isinstance(confirmation, dict):
         blockers.append("web_acceptance_required")
-    if (automation or assessment.get("acceptance_authority") != "human" or assessment.get("status") != "accepted"
+    if (assessment.get("acceptance_authority") != "human" or assessment.get("status") != "accepted"
             or any(assessment.get(key) != value for key, value in expected.items())
             or packet["ready"] is not True or packet["block_reasons"] or packet["action"] != transition_kind
             or packet["finding"]["successor_ticker"] != successor_ticker

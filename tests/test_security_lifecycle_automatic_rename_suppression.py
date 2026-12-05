@@ -156,25 +156,6 @@ def test_preview_cannot_reactivate_archived_successor_membership(tmp_path, kind)
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_legacy_approval_rechecks_archived_successor_membership(tmp_path, kind):
-    c = rename_workflow(tmp_path)
-    assert prepare_snapshot(c)["ready"]
-    _archive_successor(c, kind)
-    before = _owned_state(c)
-    preview = c["service"].preview_case(c["case_id"], options=OPTIONS)
-    assert preview["eligible"] is True  # An attended review may approve these effects.
-    with sqlite3.connect(c["profile"]) as conn:
-        store = TickerIdentityTransitionStore(conn, clock=lambda: NOW)
-        with pytest.raises(ValueError, match="^preview_changed$"):
-            store.approve_automation(
-                preview=preview, approved_preview_sha256=preview["preview_sha256"],
-            )
-        assert not conn.in_transaction
-    assert transition_rows(c) == []
-    assert _owned_state(c) == before
-
-
-@pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
 @pytest.mark.parametrize("trigger", ["scheduler", "attended_user"])
 def test_preexisting_automatic_approval_cannot_reactivate_successor(tmp_path, kind, trigger):
     c = rename_workflow(tmp_path)

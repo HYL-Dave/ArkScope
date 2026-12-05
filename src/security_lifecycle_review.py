@@ -351,7 +351,7 @@ def confirm(service, case_id, *, assessment_id, packet_sha256, action, options, 
                 conn.rollback()
             else:
                 if web_read is not None:
-                    raise ValueError("fresh_provider_review_required")
+                    raise ValueError("archived_investigation_read_only")
                 packet, case, assessment = prepare_on_connection(service, conn, case_id=case_id, assessment_id=assessment_id, options=options, web_read=web_read)
                 if packet["packet_sha256"] != packet_sha256 or packet["action"] != action:
                     raise TickerIdentityConflict("review_changed")
@@ -372,7 +372,7 @@ def confirm(service, case_id, *, assessment_id, packet_sha256, action, options, 
                                 "action": action, "confirmed_at": at, "packet": packet}
                 preview = approved_preview(conn, packet=packet, case=case, assessment=assessment, confirmation=confirmation, at=at, web_read=web_read)
                 transition = store._approve(preview=preview, approved_preview_sha256=preview["preview_sha256"],
-                                            automation=False, _caller_transaction=True, web_read=web_read)
+                                            _caller_transaction=True, web_read=web_read)
                 transition_id = transition["transition_id"]
                 service._review_step("approval_created")
                 before_write()

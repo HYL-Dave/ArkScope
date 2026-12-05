@@ -130,6 +130,19 @@ it("does not treat an unavailable target list as evidence that tracking stopped"
   expect([...row.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Cancel confirmed action"]);
 });
 
+it.each(["tracked", "untracked", "unavailable"])("offers a source check on a blocked human approval only for a tracked target: %s", async state => {
+  if (state === "unavailable") mocks.getInvestigationTargets.mockRejectedValue(new Error("unavailable"));
+  else mocks.getInvestigationTargets.mockResolvedValue(state === "tracked" ? [{ ticker: "QXTEST" }] : []);
+  mocks.getInvestigationActions.mockResolvedValue([{ transition_id: "human", source_ticker: "QXTEST",
+    state: "blocked", execute_on: "2052-01-01" }]);
+  await act(async () => root.render(<LifecycleView />));
+  const row = host.querySelector(".investigation-pending-row")!;
+  expect([...row.querySelectorAll("button")].map(b => b.textContent)).toEqual(
+    state === "tracked" ? ["Review listing sources", "Cancel confirmed action"] : ["Cancel confirmed action"]);
+  expect(mocks.checkInvestigationProviders).not.toHaveBeenCalled();
+  expect(mocks.cancelTickerIdentityTransition).not.toHaveBeenCalled();
+});
+
 it("provider checking is separately confirmed and never launches an LLM", async () => {
   await act(async () => root.render(<LifecycleView initialTicker="TA" />));
   expect(mocks.checkInvestigationProviders).not.toHaveBeenCalled();

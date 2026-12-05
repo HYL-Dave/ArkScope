@@ -422,7 +422,7 @@ describe("bundled i18n resources", () => {
       expect.soft(explore, `${locale}.explore`).toBeDefined();
       if (!explore || typeof explore !== "object" || Array.isArray(explore)) continue;
       const flattened = flattenResource(explore as ResourceTree);
-      expect(flattened.size, `${locale}.explore`).toBe(1770);
+      expect(flattened.size, `${locale}.explore`).toBe(1771);
       for (const path of [
         "errors.operations.watchlistDeleteList",
         "watchlist.emptyListWithArchivedHint",
@@ -899,7 +899,7 @@ describe("bundled i18n resources", () => {
       shell: 55,
       settings: 1521,
       research: 251,
-      explore: 1770,
+      explore: 1771,
       portfolio: 374,
       system: 24,
     } as const;
@@ -983,7 +983,7 @@ describe("bundled i18n resources", () => {
           total += actual;
         }
       }
-      expect(total, `${locale}.total`).toBe(4075);
+      expect(total, `${locale}.total`).toBe(4076);
       const research = flattenResource(localeResources.research as ResourceTree);
       expect(research.get("workspace.chooseSupportedEffort")).toBeTruthy();
       expect(research.get("workspace.stopping")).toBeTruthy();

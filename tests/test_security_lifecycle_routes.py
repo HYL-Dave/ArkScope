@@ -148,7 +148,7 @@ def _build_context(
     }
 
 
-def _client(context, monkeypatch, *, permissions=None):
+def _client(context, monkeypatch):
     from src.api import dependencies
     from src.api.routes import security_lifecycle as routes
 
@@ -164,8 +164,6 @@ def _client(context, monkeypatch, *, permissions=None):
         lambda: context["settings_store"]
     )
     monkeypatch.setattr(routes, "_utc_now", lambda: _AT)
-    if permissions is not None:
-        monkeypatch.setattr(routes, "require_db_write", permissions)
     return TestClient(app)
 
 
@@ -176,28 +174,6 @@ def _stored_evidence(context):
         domain=None, source_published_at=None, retrieved_at=None, mime_type="text/plain",
         document_status=None, at=_AT, source_family="manual",
     )
-
-
-def _create_draft(client, context, evidence_id=None):
-    response = client.post(
-        f"/security-lifecycle/cases/{context['case_id']}/assessments",
-        json={
-            "relevance": "direct_tracked_security",
-            "confidence": "high",
-            "conclusion": "The transaction affects the tracked security.",
-            "impact_summary": "Review the symbol membership before acting.",
-            "outcomes": ["acquisition_stock"],
-            "citations": [
-                {
-                    "reference_kind": "observation",
-                    "cited_content_sha256": context["fingerprint"],
-                },
-            ] + ([{"reference_kind": "evidence", "evidence_id": evidence_id}] if evidence_id else []),
-            "successor_ticker": "EA2",
-        },
-    )
-    assert response.status_code == 200
-    return response.json()["assessment_id"]
 
 
 def _create_automation_draft(context):
@@ -316,92 +292,6 @@ def _insert_automation_blocker(context, detail):
     return run_id
 
 
-def test_accept_assessment_route_keeps_action_execution_out_of_scope(tmp_path, monkeypatch):
-    context = _build_context(tmp_path)
-    try:
-        client = _client(context, monkeypatch)
-        evidence_id = _stored_evidence(context)
-        assessment_id = _create_draft(client, context, evidence_id)
-        response = client.post(
-            f"/security-lifecycle/assessments/{assessment_id}/accept"
-        )
-        assert response.status_code == 200
-        payload = response.json()
-        assert payload["assessment"]["status"] == "accepted"
-        assert payload["assessment"]["acceptance_authority"] == "human"
-        assert {item["action_type"] for item in payload["proposals"]} == {
-            "keep_tracking",
-            "notify",
-        }
-        assert all(item["status"] == "proposed" for item in payload["proposals"])
-        assert {frozenset(item) for item in payload["proposals"]} == {
-            frozenset(
-                {
-                    "proposal_id",
-                    "action_type",
-                    "status",
-                    "projected_block_reason",
-                    "replacement_ticker",
-                }
-            )
-        }
-        assert not hasattr(context["store"], "apply_action_proposal")
-    finally:
-        context["profile_conn"].close()
-
-
-def test_accepting_automation_suggestion_retains_automation_authorship_and_human_authority(
-    tmp_path,
-    monkeypatch,
-):
-    context = _build_context(tmp_path)
-    try:
-        assessment_id = _create_automation_draft(context)
-        client = _client(context, monkeypatch)
-
-        response = client.post(
-            f"/security-lifecycle/assessments/{assessment_id}/accept"
-        )
-
-        assert response.status_code == 200
-        assessment = response.json()["assessment"]
-        assert assessment["status"] == "accepted"
-        assert assessment["author"] == "automation"
-        assert assessment["acceptance_authority"] == "human"
-        assert assessment["automation_method"] == "deterministic_rule"
-        assert assessment["automation_run_id"] is not None
-        assert assessment["rule_id"] == "lifecycle.simple_symbol_continuation"
-        assert response.json()["proposals"]
-    finally:
-        context["profile_conn"].close()
-
-
-def test_acknowledge_and_reopen_routes_preserve_distinct_workflow_commands(tmp_path, monkeypatch):
-    context = _build_context(tmp_path)
-    try:
-        client = _client(context, monkeypatch)
-        _stored_evidence(context)
-        acknowledged = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
-            json={"reason": "evidence_insufficient", "note": "No decisive source."},
-        )
-        assert acknowledged.status_code == 200
-        acknowledgement_id = acknowledged.json()["acknowledgement_id"]
-        assert client.get(
-            f"/security-lifecycle/cases/{context['case_id']}"
-        ).json()["workflow_state"] == "reviewed_inconclusive"
-        reopened = client.post(
-            f"/security-lifecycle/acknowledgements/{acknowledgement_id}/reopen"
-        )
-        assert reopened.status_code == 200
-        assert reopened.json() == {
-            "acknowledgement_id": acknowledgement_id,
-            "status": "reopened",
-        }
-    finally:
-        context["profile_conn"].close()
-
-
 @pytest.fixture
 def actual_app_route_rows():
     from src.api.app import create_app
@@ -417,6 +307,13 @@ def actual_app_route_rows():
 @pytest.mark.parametrize(
     "method,path",
     (
+        ("GET", "/security-lifecycle/cases"),
+        ("GET", "/security-lifecycle/cases/{case_id}"),
+        ("POST", "/security-lifecycle/cases/{case_id}/assessments"),
+        ("POST", "/security-lifecycle/assessments/{assessment_id}/accept"),
+        ("POST", "/security-lifecycle/cases/{case_id}/acknowledgements"),
+        ("POST", "/security-lifecycle/acknowledgements/{acknowledgement_id}/reopen"),
+        ("POST", "/security-lifecycle/action-proposals/{proposal_id}/dismiss"),
         pytest.param("GET", "/security-lifecycle/cases/{case_id}/audit", id="case-audit"),
         pytest.param("GET", "/security-lifecycle/reviews/{review_id}", id="current-review-detail"),
         pytest.param("POST", "/security-lifecycle/evidence/{evidence_id}/translations", id="evidence-translation"),
@@ -439,15 +336,9 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("GET", "/market-data/price-repair/operations"),
         ("GET", "/market-data/price-repair/{repair_id}"),
         ("POST", "/market-data/price-repair/{repair_id}/resume"),
-        ("GET", "/security-lifecycle/cases"),
+        ("GET", "/security-lifecycle/case-counts"),
         ("GET", "/security-lifecycle/reviews"),
-        ("GET", "/security-lifecycle/cases/{case_id}"),
         ("GET", "/security-lifecycle/investigations/{run_id}"),
-        ("POST", "/security-lifecycle/acknowledgements/{acknowledgement_id}/reopen"),
-        ("POST", "/security-lifecycle/action-proposals/{proposal_id}/dismiss"),
-        ("POST", "/security-lifecycle/assessments/{assessment_id}/accept"),
-        ("POST", "/security-lifecycle/cases/{case_id}/acknowledgements"),
-        ("POST", "/security-lifecycle/cases/{case_id}/assessments"),
         ("GET", "/security-lifecycle/cases/{case_id}/transition-preview"),
         ("POST", "/security-lifecycle/cases/{case_id}/approve-transition"),
         ("GET", "/security-lifecycle/cases/{case_id}/review"),
@@ -462,7 +353,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ),
     }
     assert expected <= rows
-    assert len(rows) == 259
+    assert len(rows) == 253
     assert ("GET", "/sa/article-review/batches/{batch_id}/articles/{article_id}") in rows
     assert ("GET", "/sa/market-news/{news_id}/capture") in rows
     assert ("POST", "/sa/article-review/reader/versions") in rows
@@ -710,7 +601,6 @@ def test_case_detail_separates_source_evidence_assessment_acknowledgement_and_pr
     context = _build_context(tmp_path)
     try:
         automation_assessment_id = _create_automation_draft(context)
-        client = _client(context, monkeypatch)
         evidence_id = _stored_evidence(context)
         evidence = dict(
             context["profile_conn"].execute(
@@ -734,13 +624,21 @@ def test_case_detail_separates_source_evidence_assessment_acknowledgement_and_pr
             ),
         )
         context["profile_conn"].commit()
-        assessment_id = _create_draft(client, context, evidence_id)
-        assert client.post(
-            f"/security-lifecycle/assessments/{assessment_id}/accept"
-        ).status_code == 200
-        primary = client.get(
-            f"/security-lifecycle/cases/{context['case_id']}"
-        ).json()
+        store = context["store"]
+        case_id = context["case_id"]
+        fingerprint = context["fingerprint"]
+        assessment_id = store.create_assessment(
+            case_id=case_id, author="human", at=_AT, observation_fingerprint_sha256=fingerprint,
+            relevance="direct_tracked_security", confidence="high", conclusion="Synthetic conclusion.",
+            impact_summary="Synthetic impact.", outcomes=["acquisition_stock"], successor_ticker="EA2",
+            citations=[{"reference_kind": "observation", "cited_content_sha256": fingerprint},
+                       {"reference_kind": "evidence", "evidence_id": evidence_id}],
+        )
+        store.accept_assessment(assessment_id, observation_fingerprint_sha256=fingerprint,
+                                acceptance_authority="human", at=_AT)
+        store.generate_action_proposals(case_id=case_id, observation_fingerprint_sha256=fingerprint,
+                                        sources_by_ticker=context["service"].sources_by_ticker(), at=_AT)
+        primary = context["service"].get_case_detail(case_id)
         audit = context["service"].get_case_audit(context["case_id"])
         assert "source_ref" not in primary["observation"]
         assert primary["observation"]["filing_form"] == "LISTING_STATUS"
@@ -837,12 +735,9 @@ def test_active_case_readers_share_closed_projection_and_compact_listing_dto(
         ):
             _insert_automation_evidence(context, **values)
         context["profile_conn"].commit()
-        client = _client(context, monkeypatch)
         _stored_evidence(context)
 
-        primary = client.get(
-            f"/security-lifecycle/cases/{context['case_id']}"
-        ).json()
+        primary = context["service"].get_case_detail(context["case_id"])
         detail = context["service"].get_case_audit(context["case_id"])
         assert {row["source_family"] for row in detail["evidence"]} == {
             "regulator",
@@ -881,7 +776,7 @@ def test_active_case_readers_share_closed_projection_and_compact_listing_dto(
             row for row in detail["evidence"] if row["source_family"] == "manual"
         )["excerpt"] == "Official issuer evidence."
 
-        listed = client.get("/security-lifecycle/cases").json()["cases"][0]
+        listed = context["service"].list_cases()["cases"][0]
         assert listed["evidence_count"] == 4
         assert set(listed["source_family_status"]) <= {
             "regulator",
@@ -926,12 +821,9 @@ def test_case_readers_omit_one_malformed_listing_without_losing_the_case_or_othe
             excerpt="IBKR exact contract snapshot.",
         )
         context["profile_conn"].commit()
-        client = _client(context, monkeypatch)
         _stored_evidence(context)
 
-        primary = client.get(
-            f"/security-lifecycle/cases/{context['case_id']}"
-        ).json()
+        primary = context["service"].get_case_detail(context["case_id"])
         detail = context["service"].get_case_audit(context["case_id"])
         assert {row["source_family"] for row in detail["evidence"]} == {
             "regulator",
@@ -940,7 +832,7 @@ def test_case_readers_omit_one_malformed_listing_without_losing_the_case_or_othe
         }
         assert primary["corroboration"]["massive"] is None
         assert "canonical-only" not in json.dumps(detail)
-        assert client.get("/security-lifecycle/cases").json()["cases"][0][
+        assert context["service"].list_cases()["cases"][0][
             "evidence_count"
         ] == 3
         raw = context["service"].get_case(context["case_id"])
@@ -954,7 +846,7 @@ def test_case_readers_omit_one_malformed_listing_without_losing_the_case_or_othe
         context["profile_conn"].close()
 
 
-def test_case_list_composes_both_stores_in_stable_order_without_read_side_writes(tmp_path, monkeypatch):
+def test_settings_counts_compose_both_stores_without_returning_cases_or_writing(tmp_path, monkeypatch):
     context = _build_context(tmp_path)
     try:
         client = _client(context, monkeypatch)
@@ -962,11 +854,9 @@ def test_case_list_composes_both_stores_in_stable_order_without_read_side_writes
             hashlib.sha256(context["market_path"].read_bytes()).hexdigest(),
             hashlib.sha256(context["profile_path"].read_bytes()).hexdigest(),
         )
-        response = client.get("/security-lifecycle/cases?limit=50")
+        response = client.get("/security-lifecycle/case-counts")
         assert response.status_code == 200
-        assert [item["case_id"] for item in response.json()["cases"]] == [
-            context["case_id"]
-        ]
+        assert response.json() == {"count": 1, "data_integrity": {"source_missing_count": 0}}
         after = (
             hashlib.sha256(context["market_path"].read_bytes()).hexdigest(),
             hashlib.sha256(context["profile_path"].read_bytes()).hexdigest(),
@@ -999,91 +889,11 @@ def test_case_list_composes_both_stores_in_stable_order_without_read_side_writes
                 )
             )
         market.close()
-        limited = client.get("/security-lifecycle/cases?limit=1").json()
-        assert len(limited["cases"]) == 1
-        assert limited["count"] == 1001
+        counts = client.get("/security-lifecycle/case-counts").json()
+        assert counts == {"count": 1001, "data_integrity": {"source_missing_count": 0}}
         original = context["service"].get_case(context["case_id"])
         assert original["source_presence"] == "present"
         assert original["observation"]["source_ref"] == _SOURCE_REF
-    finally:
-        context["profile_conn"].close()
-
-
-def test_case_write_routes_call_db_write_before_persistence(tmp_path, monkeypatch):
-    context = _build_context(tmp_path, materialize_profile_case=False)
-    calls: list[str] = []
-
-    def permission(action, _detail):
-        calls.append(action)
-
-    try:
-        client = _client(context, monkeypatch, permissions=permission)
-        assert context["profile_conn"].execute(
-            "SELECT COUNT(*) FROM security_lifecycle_cases"
-        ).fetchone()[0] == 0
-        assessment_id = _create_draft(client, context)
-        assert context["profile_conn"].execute(
-            "SELECT COUNT(*) FROM security_lifecycle_cases"
-        ).fetchone()[0] == 1
-        accepted = client.post(
-            f"/security-lifecycle/assessments/{assessment_id}/accept"
-        )
-        proposal_id = accepted.json()["proposals"][0]["proposal_id"]
-        _stored_evidence(context)
-        acknowledged = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
-            json={"reason": "evidence_insufficient", "note": None},
-        )
-        acknowledgement_id = acknowledged.json()["acknowledgement_id"]
-        assert client.post(
-            f"/security-lifecycle/acknowledgements/{acknowledgement_id}/reopen"
-        ).status_code == 200
-        assert client.post(
-            f"/security-lifecycle/action-proposals/{proposal_id}/dismiss"
-        ).status_code == 200
-        assert calls.count("security_lifecycle_create_assessment") == 1
-        assert calls.count("security_lifecycle_accept_assessment") == 1
-        assert calls.count("security_lifecycle_acknowledge_case") == 1
-        assert calls.count("security_lifecycle_reopen_acknowledgement") == 1
-        assert calls.count("security_lifecycle_dismiss_proposal") == 1
-    finally:
-        context["profile_conn"].close()
-
-
-def test_dismiss_proposal_route_does_not_apply_any_profile_action(tmp_path, monkeypatch):
-    context = _build_context(tmp_path)
-    try:
-        context["profile_conn"].execute(
-            "CREATE TABLE universe_sentinel (ticker TEXT PRIMARY KEY, value TEXT)"
-        )
-        context["profile_conn"].execute(
-            "INSERT INTO universe_sentinel VALUES ('EA','unchanged')"
-        )
-        context["profile_conn"].commit()
-        client = _client(context, monkeypatch)
-        evidence_id = _stored_evidence(context)
-        assessment_id = _create_draft(client, context, evidence_id)
-        proposal_id = client.post(
-            f"/security-lifecycle/assessments/{assessment_id}/accept"
-        ).json()["proposals"][0]["proposal_id"]
-        response = client.post(
-            f"/security-lifecycle/action-proposals/{proposal_id}/dismiss"
-        )
-        assert response.status_code == 200
-        assert response.json()["status"] == "dismissed"
-        assert set(response.json()) == {
-            "proposal_id",
-            "action_type",
-            "status",
-            "projected_block_reason",
-            "replacement_ticker",
-        }
-        assert [
-            tuple(row)
-            for row in context["profile_conn"].execute(
-                "SELECT ticker,value FROM universe_sentinel"
-            ).fetchall()
-        ] == [("EA", "unchanged")]
     finally:
         context["profile_conn"].close()
 
@@ -1111,7 +921,7 @@ def test_route_failure_is_typed_and_never_falls_back_to_one_store(tmp_path, monk
     app.dependency_overrides[dependencies.get_security_lifecycle_read_service] = (
         BrokenService
     )
-    response = TestClient(app).get("/security-lifecycle/cases")
+    response = TestClient(app).get("/security-lifecycle/case-counts")
     assert response.status_code == 503
     assert response.json()["detail"] == {
         "code": "security_lifecycle_profile_store_unavailable",
@@ -1129,22 +939,7 @@ def test_route_failure_is_typed_and_never_falls_back_to_one_store(tmp_path, monk
     monkeypatch.setenv("ARKSCOPE_PROFILE_DB", str(missing_profile))
     real_app = FastAPI()
     real_app.include_router(routes.router)
-    unavailable = TestClient(real_app).post(
-        "/security-lifecycle/cases/slc_missing/assessments",
-        json={
-            "relevance": "direct_tracked_security",
-            "confidence": "high",
-            "conclusion": "Bounded conclusion.",
-            "impact_summary": "Bounded impact.",
-            "outcomes": ["listing_ended"],
-            "citations": [
-                {
-                    "reference_kind": "observation",
-                    "cited_content_sha256": "a" * 64,
-                }
-            ],
-        },
-    )
+    unavailable = TestClient(real_app).get("/security-lifecycle/case-counts")
     assert unavailable.status_code == 503
     assert unavailable.json()["detail"]["code"] == (
         "security_lifecycle_profile_store_unavailable"
@@ -1154,310 +949,29 @@ def test_route_failure_is_typed_and_never_falls_back_to_one_store(tmp_path, monk
     manual_root = tmp_path / "manual-store-outage"
     manual_root.mkdir()
     context = _build_context(manual_root)
-    permission_calls = []
     try:
         context["market_path"].unlink()
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, _detail: permission_calls.append(action),
-        )
-        manual = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
-            json={"reason": "evidence_insufficient", "note": None},
-        )
+        manual = _client(context, monkeypatch).get("/security-lifecycle/case-counts")
         assert manual.status_code == 503
         assert manual.json()["detail"] == {
             "code": "security_lifecycle_market_store_unavailable",
             "store": "market",
         }
-        assert permission_calls == []
-    finally:
-        context["profile_conn"].close()
-
-
-def test_case_list_route_admits_only_closed_queue_buckets():
-    from src.api import dependencies
-    from src.api.routes import security_lifecycle as routes
-
-    calls = []
-
-    class Service:
-        def list_cases(self, **filters):
-            calls.append(filters)
-            return {
-                "cases": [
-                    {
-                        "ticker": "PENDING",
-                        "disposition": "not_confirmed_yet",
-                        "queue_bucket": "monitoring",
-                    }
-                ],
-                "count": 1,
-                "queue_counts": {
-                    "attention": 0,
-                    "monitoring": 1,
-                    "history": 0,
-                },
-                "data_integrity": {"source_missing_count": 0},
-            }
-
-    app = FastAPI()
-    app.include_router(routes.router)
-    app.dependency_overrides[dependencies.get_security_lifecycle_read_service] = (
-        Service
-    )
-    client = TestClient(app)
-
-    response = client.get("/security-lifecycle/cases?queue_bucket=monitoring")
-    assert response.status_code == 200
-    assert response.json()["cases"][0]["disposition"] == "not_confirmed_yet"
-    assert calls[0]["queue_bucket"] == "monitoring"
-
-    invalid = client.get("/security-lifecycle/cases?queue_bucket=unknown")
-    assert invalid.status_code == 422
-    assert invalid.json() == {"detail": {"code": "queue_bucket"}}
-    assert len(calls) == 1
-
-
-def test_route_writes_do_not_mutate_universe_portfolio_sa_or_market_history(tmp_path, monkeypatch):
-    context = _build_context(tmp_path)
-    try:
-        context["profile_conn"].executescript(
-            "CREATE TABLE universe_rows (value TEXT);"
-            "CREATE TABLE portfolio_rows (value TEXT);"
-            "CREATE TABLE sa_rows (value TEXT);"
-            "INSERT INTO universe_rows VALUES ('u');"
-            "INSERT INTO portfolio_rows VALUES ('p');"
-            "INSERT INTO sa_rows VALUES ('s');"
-        )
-        context["profile_conn"].commit()
-        market_before = hashlib.sha256(context["market_path"].read_bytes()).hexdigest()
-        client = _client(context, monkeypatch)
-        _create_draft(client, context)
-        assert [
-            tuple(row)
-            for row in context["profile_conn"].execute(
-                "SELECT value FROM universe_rows"
-            ).fetchall()
-        ] == [("u",)]
-        assert [
-            tuple(row)
-            for row in context["profile_conn"].execute(
-                "SELECT value FROM portfolio_rows"
-            ).fetchall()
-        ] == [("p",)]
-        assert [
-            tuple(row)
-            for row in context["profile_conn"].execute(
-                "SELECT value FROM sa_rows"
-            ).fetchall()
-        ] == [("s",)]
-        assert hashlib.sha256(context["market_path"].read_bytes()).hexdigest() == market_before
     finally:
         context["profile_conn"].close()
 
 
 def test_source_missing_case_detail_remains_queryable(tmp_path, monkeypatch):
     context = _build_context(tmp_path, with_observation=False)
-    permission_calls: list[str] = []
     try:
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, _detail: permission_calls.append(action),
-        )
-        response = client.get(
-            f"/security-lifecycle/cases/{context['case_id']}"
-        )
-        assert response.status_code == 200
-        assert response.json()["source_presence"] == "source_missing"
-        assert response.json()["observation"] is None
-        ordinary = client.get("/security-lifecycle/cases")
-        assert ordinary.status_code == 200
-        assert ordinary.json()["cases"] == []
-        assert ordinary.json()["data_integrity"] == {"source_missing_count": 1}
-        integrity = client.get(
-            "/security-lifecycle/cases?source_presence=source_missing"
-        )
-        assert [item["case_id"] for item in integrity.json()["cases"]] == [
-            context["case_id"]
-        ]
-        attempts = [
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    "relevance": "direct_tracked_security",
-                    "confidence": "high",
-                    "conclusion": "Bounded conclusion.",
-                    "impact_summary": "Bounded impact.",
-                    "outcomes": ["listing_ended"],
-                    "citations": [
-                        {
-                            "reference_kind": "observation",
-                            "cited_content_sha256": "a" * 64,
-                        }
-                    ],
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/acknowledgements",
-                json={"reason": "evidence_insufficient", "note": None},
-            ),
-        ]
-        assert [item.status_code for item in attempts] == [422, 422]
-        assert {
-            item.json()["detail"]["code"] for item in attempts
-        } == {"source_observation_missing"}
-        assert permission_calls == []
-    finally:
-        context["profile_conn"].close()
-
-
-def test_unknown_or_conflicting_assessment_payload_is_rejected_before_write(tmp_path, monkeypatch):
-    context = _build_context(tmp_path, materialize_profile_case=False)
-    permission_calls: list[str] = []
-    try:
-        client = _client(
-            context,
-            monkeypatch,
-            permissions=lambda action, _detail: permission_calls.append(action),
-        )
-        base = {
-            "relevance": "direct_tracked_security",
-            "confidence": "high",
-            "conclusion": "Bounded conclusion.",
-            "impact_summary": "Bounded impact.",
-            "citations": [
-                {
-                    "reference_kind": "observation",
-                    "cited_content_sha256": context["fingerprint"],
-                }
-            ],
-        }
-        unknown = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/assessments",
-            json={**base, "outcomes": ["made_up_outcome"]},
-        )
-        conflicting = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/assessments",
-            json={**base, "outcomes": ["undetermined", "listing_ended"]},
-        )
-        legacy = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/assessments",
-            json={**base, "outcomes": ["symbol_or_venue_changed"]},
-        )
-        malformed = [
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["listing_ended"],
-                    "counterparty_cik": "12AB",
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["listing_ended"],
-                    "effective_date": "2026-02-30",
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["acquisition_cash"],
-                    "consideration_currency": "usd",
-                    "cash_per_security_decimal": "9" * 5000,
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["acquisition_cash"],
-                    "cash_per_security_decimal": "1e10000",
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["listing_ended"],
-                    "citations": [
-                        {
-                            "reference_kind": "observation",
-                            "evidence_id": "sle_wrong_shape",
-                            "cited_content_sha256": context["fingerprint"],
-                        }
-                    ],
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["listing_ended"],
-                    "conclusion": "   ",
-                },
-            ),
-            client.post(
-                f"/security-lifecycle/cases/{context['case_id']}/assessments",
-                json={
-                    **base,
-                    "outcomes": ["listing_ended"],
-                    "impact_summary": "contains\u0000nul",
-                },
-            ),
-        ]
-        assert {
-            unknown.status_code,
-            conflicting.status_code,
-            legacy.status_code,
-            *(item.status_code for item in malformed),
-        } == {422}
-        assert context["store"].list_assessments(context["case_id"]) == []
-        assert permission_calls == []
-
-        missing_evidence = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/assessments",
-            json={
-                **base,
-                "outcomes": ["listing_ended"],
-                "citations": [
-                    *base["citations"],
-                    {
-                        "reference_kind": "evidence",
-                        "evidence_id": "sle_missing",
-                    },
-                ],
-            },
-        )
-        assert missing_evidence.status_code == 422
-        assert context["profile_conn"].execute(
-            "SELECT COUNT(*) FROM security_lifecycle_cases"
-        ).fetchone()[0] == 0
-
-        valid = client.post(
-            f"/security-lifecycle/cases/{context['case_id']}/assessments",
-            json={**base, "outcomes": ["listing_ended"]},
-        )
-        assert valid.status_code == 200
-        assert context["profile_conn"].execute(
-            "SELECT COUNT(*) FROM security_lifecycle_cases"
-        ).fetchone()[0] == 1
-        assert permission_calls == [
-            "security_lifecycle_create_assessment",
-            "security_lifecycle_create_assessment",
-        ]
-        source = inspect.getsource(
-            __import__(
-                "src.api.routes.security_lifecycle",
-                fromlist=["AssessmentRequest"],
-            ).AssessmentRequest
-        )
-        assert "extra=\"forbid\"" in source
+        service = context["service"]
+        case = service.get_case_detail(context["case_id"])
+        assert case["source_presence"] == "source_missing"
+        assert case["observation"] is None
+        counts = _client(context, monkeypatch).get("/security-lifecycle/case-counts")
+        assert counts.status_code == 200
+        assert counts.json() == {"count": 0, "data_integrity": {"source_missing_count": 1}}
+        missing = service.list_cases(source_presence="source_missing")
+        assert [row["case_id"] for row in missing["cases"]] == [context["case_id"]]
     finally:
         context["profile_conn"].close()

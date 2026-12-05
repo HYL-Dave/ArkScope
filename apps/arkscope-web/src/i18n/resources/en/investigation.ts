@@ -61,6 +61,7 @@ export default {
     review_changed: "Tracking or evidence changed. Obtain a fresh preview before confirming.",
     provider_review_ineligible: "The listing observations do not support a tracking change. Check sources or investigate the remaining question.",
     provider_recheck_required: "Check sources again, then open a new preview. Tracking is unchanged.",
+    archived_investigation_read_only: "An archived model investigation cannot authorize a new change. Check listing sources for a new review.",
     fresh_provider_review_required: "Check listing sources and confirm a new preview. The previous automatic approval cannot be executed.",
     provider_review_unavailable: "The source-based review could not be prepared. No tracking change was made.",
     provider_snapshot_changed: "The saved listing observations changed. Refresh and prepare a new preview.",

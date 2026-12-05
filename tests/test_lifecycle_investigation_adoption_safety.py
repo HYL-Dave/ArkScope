@@ -18,7 +18,7 @@ def test_future_current_action_is_scheduled_and_rechecked_before_applying(tmp_pa
     assert applied["status"] == "applied" and "OLD" not in c["sources"]()
 
 
-@pytest.mark.parametrize("mutation", ["strip_confirmation", "edit_finding", "automation"])
+@pytest.mark.parametrize("mutation", ["strip_confirmation", "edit_finding"])
 def test_central_writer_rejects_forged_current_authority_even_with_recomputed_preview_digest(tmp_path, mutation):
     from src.ticker_identity_transition import profile_snapshot_sha256
     c = archived_decision(tmp_path, "scheduled")
@@ -33,8 +33,29 @@ def test_central_writer_rejects_forged_current_authority_even_with_recomputed_pr
         elif mutation == "edit_finding":
             conn.execute("UPDATE security_lifecycle_assessments SET effective_date='2026-08-01' WHERE assessment_id=?", (transition["assessment_id"],))
         preview["preview_sha256"] = profile_snapshot_sha256(preview)
-        blockers = store._provider_guard(preview, at=c["now"][0], automation=mutation == "automation")
+        blockers = store._provider_guard(preview, at=c["now"][0])
         assert "web_acceptance_required" in blockers or "web_acceptance_invalid" in blockers
+    assert "OLD" in c["sources"]()
+
+
+def test_an_archived_packet_cannot_turn_a_policy_receipt_into_human_authority(tmp_path):
+    from src.ticker_identity_service import TickerIdentityConflict
+
+    c = archived_decision(tmp_path, "scheduled")
+    with sqlite3.connect(c["profile"]) as conn:
+        conn.execute(
+            "UPDATE ticker_identity_transitions SET approval_authority='automation_policy',"
+            "automation_policy_version='synthetic',rule_id='synthetic',rule_version='v1' WHERE transition_id=?",
+            (c["transition_id"],),
+        )
+        digest = conn.execute("SELECT approved_preview_sha256 FROM ticker_identity_transitions WHERE transition_id=?",
+                              (c["transition_id"],)).fetchone()[0]
+        before = tuple(conn.iterdump())
+    with pytest.raises(TickerIdentityConflict, match="^fresh_provider_review_required$"):
+        c["service"].execute_transition(c["transition_id"], preview_sha256=digest,
+                                        before_write=lambda: pytest.fail("policy receipt reached writer"))
+    with sqlite3.connect(c["profile"]) as conn:
+        assert tuple(conn.iterdump()) == before
     assert "OLD" in c["sources"]()
 
 

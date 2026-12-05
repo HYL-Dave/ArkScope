@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 from fastapi.testclient import TestClient
 import pytest
@@ -31,6 +32,22 @@ def client(tmp_path, monkeypatch, request):
         yield {**c, "client": connection}
     finally:
         connection.close()
+
+
+@pytest.mark.parametrize("client", ["openai_key"], indirect=True)
+def test_new_confirmation_cannot_use_an_archived_model_result(client, monkeypatch):
+    from src.api.routes import ticker_identity
+
+    monkeypatch.setattr(ticker_identity, "require_db_write", lambda *args: None)
+    packet = client["packet"]
+    with sqlite3.connect(client["profile"]) as conn:
+        before = list(conn.iterdump())
+        response = client["client"].post(f"/security-lifecycle/cases/{packet['case_id']}/confirm-review",
+            json={"assessment_id": packet["assessment_id"], "packet_sha256": "0" * 64,
+                  "action": packet["action"], **packet["options"]})
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "archived_investigation_read_only"
+        assert list(conn.iterdump()) == before
 
 
 @pytest.mark.parametrize("client", ["openai_key"], indirect=True)

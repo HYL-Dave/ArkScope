@@ -110,7 +110,7 @@ def test_review_projection_has_no_raw_membership_or_future_columns(tmp_path):
     assert public["packet_sha256"] == packet["packet_sha256"]
 
 
-@pytest.mark.parametrize("channel", ("case_api", "audit_local", "research"))
+@pytest.mark.parametrize("channel", ("settings_counts", "case_local", "audit_local", "research"))
 def test_existing_case_readers_do_not_export_private_confirmation(tmp_path, monkeypatch, channel):
     from src.api.dependencies import get_security_lifecycle_read_service
     from src.api.routes import security_lifecycle as routes
@@ -127,17 +127,21 @@ def test_existing_case_readers_do_not_export_private_confirmation(tmp_path, monk
         payload = result["case"]
     elif channel == "audit_local":
         payload = c["service"]._read_service.get_case_audit(c["case_id"])
+    elif channel == "case_local":
+        payload = c["service"]._read_service.get_case_detail(c["case_id"])
     else:
         app = FastAPI()
         app.include_router(routes.router)
         app.dependency_overrides[get_security_lifecycle_read_service] = lambda: c["service"]._read_service
-        response = TestClient(app).get(f"/security-lifecycle/cases/{c['case_id']}")
+        response = TestClient(app).get("/security-lifecycle/case-counts")
         assert response.status_code == 200, response.text
         payload = response.json()
-    assert payload["case_id"] == c["case_id"]
+        assert payload == {"count": 1, "data_integrity": {"source_missing_count": 0}}
+    if channel != "settings_counts":
+        assert payload["case_id"] == c["case_id"]
     assert "review_confirmation" not in str(payload)
     assert packet["packet_sha256"] not in str(payload)
-    if channel != "audit_local":
+    if channel in {"case_local", "research"}:
         transition = payload["ticker_transition"]
         assert transition["transition_id"] == transition_id
         assert transition["status"] == "approved"

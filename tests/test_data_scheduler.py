@@ -284,7 +284,7 @@ def test_tick_runs_due_ticker_transitions_before_provider_dispatch(monkeypatch):
     monkeypatch.setattr(
         ds,
         "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: events.append(
+        lambda *, now: events.append(
             ("transitions", now)
         )
         or transition_result,
@@ -395,7 +395,7 @@ def test_tick_deduplicates_ticker_transition_failure_and_records_recovery(
     monkeypatch.setattr(
         ds,
         "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: next(results),
+        lambda *, now: next(results),
     )
 
     for offset in range(4):
@@ -423,7 +423,7 @@ def test_tick_records_sanitized_unexpected_ticker_runner_failure_and_continues(
     monkeypatch.setattr(
         ds,
         "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: (_ for _ in ()).throw(
+        lambda *, now: (_ for _ in ()).throw(
             RuntimeError("private detail")
         ),
     )
@@ -480,7 +480,7 @@ def test_tick_records_non_mapping_ticker_runner_result_as_failed_witness(
     monkeypatch.setattr(
         ds,
         "run_due_ticker_identity_transitions",
-        lambda *, now, allow_automation_approved, transition_mutation_allowed: runner_result,
+        lambda *, now: runner_result,
     )
     fired = []
 

@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import i18n from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MacroSnapshot, MacroStatus, MarketDataStatus, ModelCatalog, ModelTask, NewsStatus, SecurityLifecycleCaseListResponse, TaskRoute, TradingDayCoverage } from "./api";
+import type { MacroSnapshot, MacroStatus, MarketDataStatus, ModelCatalog, ModelTask, NewsStatus, SecurityLifecycleCaseCounts, TaskRoute, TradingDayCoverage } from "./api";
 import {
   LocaleProvider,
   createUiLocaleController,
@@ -32,8 +32,8 @@ const mocked = vi.hoisted(() => ({
   macroError: null as Error | null,
   macroSnapshotError: null as Error | null,
   coverage: null as TradingDayCoverage | null,
-  lifecycle: null as SecurityLifecycleCaseListResponse | null,
-  listLifecycleCases: vi.fn(),
+  lifecycle: null as SecurityLifecycleCaseCounts | null,
+  getCaseCounts: vi.fn(),
 }));
 
 const emptyCatalog: ModelCatalog = {
@@ -118,12 +118,9 @@ const coverage: TradingDayCoverage = {
 };
 
 const lifecycle = {
-  cases: [],
   count: 33,
-  queue_counts: { attention: 2, monitoring: 31, history: 0 },
-  admission_counts: { admitted: 8, needs_review: 2, pending: 23, screened_out: 4 },
   data_integrity: { source_missing_count: 2 },
-} satisfies SecurityLifecycleCaseListResponse;
+} satisfies SecurityLifecycleCaseCounts;
 
 mocked.coverage = coverage;
 mocked.lifecycle = lifecycle;
@@ -187,7 +184,7 @@ vi.mock("./api", async (importOriginal) => {
     getTradingDayCoverage: vi.fn(async () => mocked.coverage!),
     getPriceRepairOperations: vi.fn(async () => ({ version: 1, operations: [], total: 0, offset: 0, has_more: false })),
     getSchedule: vi.fn(async () => ({ sources: { ibkr_prices: { running: false } } })),
-    listSecurityLifecycleCases: mocked.listLifecycleCases,
+    getSecurityLifecycleCaseCounts: mocked.getCaseCounts,
     getNewsStatus: vi.fn(async () => newsStatus),
   };
 });
@@ -226,7 +223,7 @@ afterEach(() => {
   mocked.macroSnapshotError = null;
   mocked.coverage = coverage;
   mocked.lifecycle = lifecycle;
-  mocked.listLifecycleCases.mockReset().mockResolvedValue(lifecycle);
+  mocked.getCaseCounts.mockReset().mockResolvedValue(lifecycle);
 });
 
 async function renderSettings(
@@ -276,7 +273,6 @@ describe("local storage panels", () => {
     cache.replace("market_data_status", marketStatus);
     cache.replace("security_lifecycle", {
       ...lifecycle,
-      cases: [],
       count: 33,
       data_integrity: { source_missing_count: 2 },
     });

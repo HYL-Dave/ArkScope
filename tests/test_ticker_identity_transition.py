@@ -88,7 +88,7 @@ def _transition_connection(tmp_path, *, active_source: bool = True) -> sqlite3.C
     return conn
 
 
-def _seed_automation_authority(conn: sqlite3.Connection) -> str:
+def _seed_historical_assessment(conn: sqlite3.Connection) -> str:
     from src.security_lifecycle_decision_policy import AUTOMATION_POLICY_VERSION
     from src.security_lifecycle_fact_kernel import (
         persisted_decision_provenance_sha256,
@@ -687,14 +687,12 @@ def test_transition_approval_is_digest_bound_idempotent_and_due_on_its_date(tmp_
         assert store.list_due(
             on_date="2026-08-24",
             limit=10,
-            allow_automation_approved=True,
         ) == []
         assert [
             item["transition_id"]
             for item in store.list_due(
                 on_date="2026-08-25",
                 limit=10,
-                allow_automation_approved=True,
             )
         ] == [first["transition_id"]]
         assert conn.execute(
@@ -733,45 +731,17 @@ def test_list_due_filters_automation_authority_before_ordering_and_limit(tmp_pat
         attended_only = store.list_due(
             on_date="2026-08-25",
             limit=1,
-            allow_automation_approved=False,
-        )
-        all_authorities = store.list_due(
-            on_date="2026-08-25",
-            limit=1,
-            allow_automation_approved=True,
         )
 
         assert [row["transition_id"] for row in attended_only] == [
             "tit_attended"
         ]
-        assert [row["transition_id"] for row in all_authorities] == [
-            "tit_automation_oldest"
-        ]
     finally:
         conn.close()
 
 
-def test_list_due_requires_explicit_automation_authority(tmp_path):
-    from src.ticker_identity_transition import TickerIdentityTransitionStore
-
-    conn = _transition_connection(tmp_path)
-    try:
-        store = TickerIdentityTransitionStore(conn)
-        with pytest.raises(TypeError, match="allow_automation_approved"):
-            store.list_due(on_date="2026-08-25", limit=1)
-    finally:
-        conn.close()
-
-
-def test_automation_transition_approval_binds_policy_rule_and_provenance(tmp_path):
-    from src.security_lifecycle_decision_policy import AUTOMATION_POLICY_VERSION
-    from src.security_lifecycle_fact_kernel import (
-        persisted_decision_provenance_sha256,
-    )
-    from src.ticker_identity_transition import (
-        TickerIdentityTransitionStore,
-        build_automation_transition_preflight,
-    )
+def test_transition_preflight_is_read_only(tmp_path):
+    from src.ticker_identity_transition import build_automation_transition_preflight
 
     conn = _transition_connection(tmp_path)
     try:
@@ -795,99 +765,6 @@ def test_automation_transition_approval_binds_policy_rule_and_provenance(tmp_pat
         assert preflight["transition_kind"] == "symbol_continuation"
         assert conn.total_changes == before_changes
 
-        provenance = _seed_automation_authority(conn)
-        excerpt = '"OLD"'
-        excerpt_sha256 = hashlib.sha256(excerpt.encode()).hexdigest()
-        conn.execute(
-            "INSERT INTO security_lifecycle_evidence "
-            "(evidence_id,case_id,run_id,automation_run_id,source_family,kind,"
-            "source_url,title,publisher,domain,source_published_at,retrieved_at,"
-            "adapter,excerpt,content_sha256,source_document_sha256,"
-            "source_locator_json,evidence_dedupe_key,mime_type,document_status,"
-            "created_at) VALUES "
-            "('sle_1','slc_1',NULL,'slar_1','regulator','regulator_excerpt',"
-            "NULL,NULL,NULL,NULL,NULL,?,'sec_edgar',?,?,?,?,?,NULL,NULL,?)",
-            (_AT, excerpt, excerpt_sha256, "d" * 64, "{}", "regulator:slc_1", _AT),
-        )
-        conn.execute(
-            "INSERT INTO security_lifecycle_automation_facts "
-            "(fact_id,automation_run_id,case_id,evidence_id,fact_type,"
-            "normalized_value_json,source_span_start,source_span_end,"
-            "cited_text_sha256,extractor_rule_id,extractor_rule_version,"
-            "fact_dedupe_key,created_at) VALUES "
-            "('slf_1','slar_1','slc_1','sle_1','source_ticker',?,0,5,?,"
-            "'fixture.source_ticker','1','fact:slc_1:source_ticker',?)",
-            (excerpt, excerpt_sha256, _AT),
-        )
-        provenance = persisted_decision_provenance_sha256(conn, "slar_1")
-        conn.execute(
-            "UPDATE security_lifecycle_assessments "
-            "SET decision_provenance_sha256=? WHERE assessment_id='sla_1'",
-            (provenance,),
-        )
-        conn.commit()
-        preview = _build(conn)
-        approved = TickerIdentityTransitionStore(
-            conn,
-            id_factory=_id_factory(),
-            clock=lambda: "2026-08-24T01:00:00Z",
-        ).approve_automation(
-            preview=preview,
-            approved_preview_sha256=preview["preview_sha256"],
-        )
-
-        assert approved["status"] == "approved"
-        assert approved["approval_authority"] == "automation_policy"
-        assert approved["automation_policy_version"] == AUTOMATION_POLICY_VERSION
-        assert approved["rule_id"] == "lifecycle.simple_symbol_continuation"
-        assert approved["rule_version"] == "1"
-        assert approved["decision_provenance_sha256"] == provenance
-    finally:
-        conn.close()
-
-
-def test_automation_transition_approval_rejects_incoherent_or_stale_authority(
-    tmp_path,
-):
-    from src.security_lifecycle_decision_policy import AUTOMATION_POLICY_VERSION
-    from src.ticker_identity_transition import TickerIdentityTransitionStore
-
-    conn = _transition_connection(tmp_path)
-    try:
-        _seed_automation_authority(conn)
-        preview = _build(conn)
-        store = TickerIdentityTransitionStore(conn)
-
-        conn.execute(
-            "UPDATE security_lifecycle_automation_runs SET policy_version='stale' "
-            "WHERE run_id='slar_1'"
-        )
-        conn.commit()
-        with pytest.raises(ValueError, match="automation_authority_changed"):
-            store.approve_automation(
-                preview=preview,
-                approved_preview_sha256=preview["preview_sha256"],
-            )
-
-        conn.execute(
-            "UPDATE security_lifecycle_automation_runs SET policy_version=? "
-            "WHERE run_id='slar_1'",
-            (AUTOMATION_POLICY_VERSION,),
-        )
-        conn.execute(
-            "UPDATE security_lifecycle_assessments SET rule_version='999' "
-            "WHERE assessment_id='sla_1'"
-        )
-        conn.commit()
-        with pytest.raises(ValueError, match="automation_authority_changed"):
-            store.approve_automation(
-                preview=preview,
-                approved_preview_sha256=preview["preview_sha256"],
-            )
-
-        assert conn.execute(
-            "SELECT COUNT(*) FROM ticker_identity_transitions"
-        ).fetchone()[0] == 0
     finally:
         conn.close()
 
@@ -899,17 +776,15 @@ def test_unapplied_automation_receipt_cannot_authorize_tracking(tmp_path, old_po
     conn = _transition_connection(tmp_path)
     try:
         _seed_transferable_state(conn)
-        _seed_automation_authority(conn)
+        _seed_historical_assessment(conn)
         preview = _build(conn, sources=("manual_lists",))
         store = TickerIdentityTransitionStore(
             conn,
             id_factory=_id_factory(),
             clock=lambda: "2026-08-25T13:00:00Z",
         )
-        transition = store.approve_automation(
-            preview=preview,
-            approved_preview_sha256=preview["preview_sha256"],
-        )
+        from tests.ticker_receipt_fixture import seed_policy_receipt
+        transition = seed_policy_receipt(conn, preview, "2026-08-25T13:00:00Z")
         if old_policy:
             conn.execute("UPDATE ticker_identity_transitions SET automation_policy_version=? WHERE transition_id=?",
                          ("trusted-lifecycle-automation-v2", transition["transition_id"]))
@@ -1070,7 +945,6 @@ def test_cancel_is_idempotent_before_apply_and_removes_transition_from_due_list(
         assert store.list_due(
             on_date="2026-08-25",
             limit=10,
-            allow_automation_approved=True,
         ) == []
     finally:
         conn.close()
