@@ -72,9 +72,9 @@ These are observed facts at the design base, not future claims.
   `security_lifecycle_observations` and possible M&A pairs in
   `corporate_action_relationships`.
 - `event_type` and `lifecycle_state` are SQLite `CHECK` vocabularies.
-- `lifecycle_state` currently mixes provider observation with conclusion-like
-  values. `read_security_lifecycle()` then overlays `reviewed_state` on top of
-  the observed value for display.
+- At the design baseline, `lifecycle_state` mixed provider observations with
+  conclusion-like values. The former display projection overlaid
+  `reviewed_state` on the observed value.
 - The read-only production query on 2026-08-19 returned `integrity_check=ok`, 37
   legacy observation rows, and zero relationship rows:
 

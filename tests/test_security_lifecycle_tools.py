@@ -1260,24 +1260,11 @@ def test_shared_public_automation_run_projection_is_closed_and_preserves_failure
 
 def test_tools_return_observation_and_profile_facts_without_provider_fields(tmp_path, monkeypatch):
     from src.tools.security_lifecycle_tools import _provider_neutral_case
+    from tests.lifecycle_archive_fixture import seed_completed_manual_run
 
     market_path, profile_path, profile, store, case_id = _databases(tmp_path)
     try:
-        run_id = store.create_investigation_run(
-            case_id=case_id,
-            trigger="attended_user",
-            adapter="manual",
-            query_plan=(),
-            at=_AT,
-        )
-        store.start_investigation_run(run_id, at=_AT)
-        store.succeed_investigation_run(
-            run_id,
-            result_count=0,
-            fetch_count=0,
-            usage={},
-            at=_AT,
-        )
+        seed_completed_manual_run(profile, case_id, at=_AT)
         for index in range(25):
             store.add_evidence(
                 case_id=case_id,

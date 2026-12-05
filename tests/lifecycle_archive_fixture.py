@@ -12,6 +12,18 @@ from tests.test_security_lifecycle_terminal_workflow import setup_workflow
 _FIXTURES = Path(__file__).parent / "fixtures" / "lifecycle_archive"
 
 
+def seed_completed_manual_run(conn, case_id, *, at):
+    with conn:
+        conn.execute(
+            "INSERT INTO security_lifecycle_investigation_runs "
+            "(run_id,case_id,trigger,adapter,status,query_plan_json,query_count,"
+            "result_count,fetch_count,usage_json,started_at,finished_at,created_at) "
+            "VALUES (?,?,'attended_user','manual','succeeded','[]',0,0,0,'{}',?,?,?)",
+            ("fixture-run", case_id, at, at, at),
+        )
+    return "fixture-run"
+
+
 def seed_empty_journal(conn, *, at):
     for sql in (*TABLES.values(), *INDEXES.values(), *TRIGGERS.values()):
         conn.execute(sql)

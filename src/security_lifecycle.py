@@ -288,13 +288,3 @@ def read_market_observations(
         return store.list_observations(limit=limit)
     finally:
         conn.close()
-
-
-def read_security_lifecycle(db_path: str, *, limit: int = 200) -> dict:
-    """Temporary read bridge until Task 3 replaces the old route surface."""
-    observations = read_market_observations(db_path, limit=limit)
-    return {
-        "events": observations,
-        "relationships": [],
-        "summary": {"event_count": len(observations)},
-    }

@@ -4,6 +4,25 @@ from src.lifecycle_public_sources import SourceReadError, SourceReadObservation,
 from dataclasses import asdict
 
 
+def test_stored_source_checks_do_not_require_an_http_client():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    # Start a fresh interpreter: another test may have loaded the transport.
+    check = """
+import sys
+sys.path.insert(0, sys.argv[1])
+sys.modules["http.client"] = None
+from src.lifecycle_public_sources import canonical_source_url, validate_source_read_report
+assert canonical_source_url("https://issuer.example/notice#section") == "https://issuer.example/notice"
+observed = {"requests": 1, "observations": []}
+assert validate_source_read_report(observed, max_requests=1) == observed
+"""
+    subprocess.run([sys.executable, "-IB", "-c", check, str(Path(__file__).resolve().parents[1])],
+                   check=True)
+
+
 @pytest.mark.parametrize("mutate", [
     lambda report: report.update(requests=True),
     lambda report: report.update(requests=9),

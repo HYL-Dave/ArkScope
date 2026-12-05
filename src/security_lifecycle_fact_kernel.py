@@ -400,17 +400,6 @@ def _terminal_finalization_pending(context: Mapping[str, object]) -> bool:
     )
 
 
-def _terminal_finalization_completed(context: Mapping[str, object]) -> bool:
-    decision = context.get(_TERMINAL_DECISION_KEY)
-    provenance = context.get(_TERMINAL_PROVENANCE_KEY)
-    return (
-        isinstance(decision, Mapping)
-        and isinstance(provenance, str)
-        and _SHA256.fullmatch(provenance) is not None
-        and context.get(_TERMINAL_FINALIZED_KEY) == provenance
-    )
-
-
 def normalize_terminal_finalization_failure(
     value: object,
 ) -> dict[str, object] | None:
@@ -1031,17 +1020,6 @@ def _normalize_facts(
     return tuple(rows[key] for key in sorted(rows))
 
 
-def validate_automation_material(
-    *,
-    evidence: Iterable[object],
-    facts: Iterable[object],
-) -> None:
-    """Validate evidence identity and every fact citation without persisting."""
-
-    normalized_evidence = _normalize_evidence(evidence)
-    _normalize_facts(facts, normalized_evidence)
-
-
 def _normalize_blockers(values: Iterable[object]) -> tuple[tuple[str, bool, str], ...]:
     rows: dict[str, tuple[str, bool, str]] = {}
     for value in values:
@@ -1153,35 +1131,6 @@ def _normalize_deadline_blockers(
             )
         )
     return tuple(normalized)
-
-
-def validate_automation_deadline_citations(
-    *,
-    evidence: Iterable[object],
-    contexts: Iterable[Mapping[str, object]],
-) -> None:
-    """Validate every persisted deadline context against retained evidence."""
-
-    normalized_evidence = _normalize_evidence(evidence)
-    blockers = tuple(
-        (
-            "sec_evidence_insufficient",
-            False,
-            _canonical_json(
-                context,
-                name="blocker_context",
-                max_bytes=4096,
-                diagnostics=True,
-            ),
-        )
-        for context in contexts
-    )
-    _normalize_deadline_blockers(
-        run_id="retained-validation",
-        blockers=blockers,
-        current_evidence=(),
-        existing_evidence=normalized_evidence,
-    )
 
 
 def _conflicts(facts: Iterable[_FactRow]) -> dict[str, tuple[str, ...]]:
@@ -1927,35 +1876,6 @@ class SecurityLifecycleFactKernel:
                 "UPDATE security_lifecycle_automation_runs SET "
                 "action_readiness='waiting_transition_revalidation',updated_at=? "
                 "WHERE run_id=?",
-                (timestamp, run_id),
-            )
-
-    def complete_transition_revalidation(self, *, run_id: str, at: str) -> None:
-        self.store.assert_automation_write_available()
-        timestamp = _timestamp("at", at)
-        with _immediate_transaction(self.conn):
-            row = self.conn.execute(
-                "SELECT status,action_readiness FROM "
-                "security_lifecycle_automation_runs WHERE run_id=?",
-                (run_id,),
-            ).fetchone()
-            if row is None:
-                raise KeyError("automation_run_not_found")
-            if (
-                str(row["status"]) != "succeeded"
-                or str(row["action_readiness"])
-                != "waiting_transition_revalidation"
-            ):
-                raise ValueError("transition_revalidation_source_state")
-            self.conn.execute(
-                "DELETE FROM security_lifecycle_automation_run_blockers "
-                "WHERE automation_run_id=? AND blocker_code IN "
-                "('transition_approval_changed','transition_approval_unavailable')",
-                (run_id,),
-            )
-            self.conn.execute(
-                "UPDATE security_lifecycle_automation_runs SET "
-                "action_readiness='transition_eligible',updated_at=? WHERE run_id=?",
                 (timestamp, run_id),
             )
 

@@ -103,8 +103,8 @@ The existing `SecTransport` and `SecRequestGovernor` remain the acquisition
 foundation. `data_sources/sec_edgar_source.py::SECEdgarDataSource` owns
 `get_cik`, `fetch_submissions` and `fetch_company_facts`.
 `SECEdgarFinancials` is the higher-level financial mapper using that source;
-there is no `SECClient` class to extend. `PublicSourceReader` supplies guarded
-source reading and a document-observer hook. Existing concept maps can be
+there is no `SECClient` class to extend. The former lifecycle source reader
+and its document-observer hook are retired. Existing concept maps can be
 reused; current value-only selection and float-decoded responses cannot be
 reused as provenance-preserving exact fact observations.
 
@@ -284,9 +284,9 @@ directory entries. Primary documents and selected exhibits are distinct IDs.
 Do not construct speculative `_htm.xml` names, fetch arbitrary URLs, follow
 non-public redirects or expose filesystem paths to models.
 
-Reuse the bounded source reader, declared SEC user agent, shared pacing and
-cancellation. Bind SEC identity/governor handling through the existing
-`SecSourcePolicy` integration. The new persisted document path explicitly adopts
+The original design called for a bounded source reader with a declared SEC
+user agent, shared pacing and cancellation. That reader has since been retired.
+The proposed persisted document path specified
 **32 MiB wire-body bytes and 128 MiB decoded-body bytes per response**. These
 are different counters, neither a task-wide nor a storage-wide allowance.
 
@@ -295,8 +295,8 @@ existing SEC ceilings were already this large. The existing
 `SECEdgarDataSource.fetch_filing_document_text` defaults to 1 MiB with a 5 MiB
 hard ceiling; `SecRequestBudget` is a separate optional request/document budget.
 Do not route the new document tool through that 5 MiB method or globally raise
-unrelated SEC metadata/financial limits. The 32/128 MiB values also occur in the
-per-URL lifecycle public-source reader, but that non-persisting use is not proof
+unrelated SEC metadata/financial limits. The 32/128 MiB values also occurred in the
+former per-URL lifecycle public-source reader, but that non-persisting use is not proof
 of safety for a durable capture store. Persistent accounting is specified in
 section 10; the implementation plan must also own parser memory, concurrency
 and cancellation separately from disk capacity.

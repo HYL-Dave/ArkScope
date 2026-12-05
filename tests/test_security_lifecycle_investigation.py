@@ -1048,44 +1048,20 @@ def test_open_portfolio_position_keeps_safe_remap_and_requests_position_review(
         conn.close()
 
 
-def test_run_lifecycle_is_attended_and_uses_the_closed_status_vocabulary(tmp_path):
+def test_archived_manual_run_is_listed_without_writing(tmp_path):
+    from tests.lifecycle_archive_fixture import seed_completed_manual_run
+
     conn, store, case_id = _context(tmp_path)
     try:
-        with pytest.raises(ValueError, match="trigger"):
-            store.create_investigation_run(
-                case_id=case_id,
-                trigger="scheduled",
-                adapter="manual",
-                query_plan=[],
-                at=_AT,
-            )
-        with pytest.raises(ValueError, match="adapter"):
-            store.create_investigation_run(
-                case_id=case_id,
-                trigger="attended_user",
-                adapter="tavily",
-                query_plan=[],
-                at=_AT,
-            )
-        run_id = store.create_investigation_run(
-            case_id=case_id,
-            trigger="attended_user",
-            adapter="manual",
-            query_plan=[],
-            at=_AT,
+        run_id = seed_completed_manual_run(conn, case_id, at=_AT)
+        before = list(conn.iterdump())
+        conn.execute("PRAGMA query_only=ON")
+        row, = store.list_investigation_runs(case_id)
+        assert (row["run_id"], row["case_id"], row["adapter"], row["status"]) == (
+            run_id, case_id, "manual", "succeeded",
         )
-        assert store.get_investigation_run(run_id)["status"] == "queued"
-        store.start_investigation_run(run_id, at=_AT)
-        store.succeed_investigation_run(
-            run_id,
-            result_count=0,
-            fetch_count=0,
-            usage={},
-            at=_LATER,
-        )
-        assert store.get_investigation_run(run_id)["status"] == "succeeded"
-        with pytest.raises(ValueError, match="terminal"):
-            store.start_investigation_run(run_id, at=_LATER)
+        assert (row["started_at"], row["finished_at"]) == (_AT, _AT)
+        assert list(conn.iterdump()) == before
     finally:
         conn.close()
 

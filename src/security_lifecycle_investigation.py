@@ -27,9 +27,6 @@ from src.security_lifecycle_schema import (
     EVIDENCE_KINDS,
     EVIDENCE_SOURCE_FAMILIES,
     PROPOSAL_ACTIONS,
-    RUN_ADAPTERS,
-    RUN_FAILURE_CODES,
-    RUN_TRIGGERS,
     assert_lifecycle_writes_available,
     create_profile_schema,
     verify_profile_connection,
@@ -97,10 +94,6 @@ def observation_fingerprint(observation: dict) -> str:
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
-
-
-def empty_evidence_set_sha256() -> str:
-    return hashlib.sha256(b"").hexdigest()
 
 
 def _bounded_text(
@@ -442,56 +435,6 @@ class SecurityLifecycleInvestigationStore:
             )
         )
 
-    def create_investigation_run(
-        self,
-        *,
-        case_id: str,
-        trigger: str,
-        adapter: str,
-        query_plan: Iterable[str],
-        at: str,
-        case_identity: Mapping[str, object] | None = None,
-    ) -> str:
-        self._assert_write()
-        identity = self._case_identity_for_write(case_id, case_identity)
-        if trigger not in RUN_TRIGGERS:
-            raise ValueError("trigger")
-        if adapter not in RUN_ADAPTERS:
-            raise ValueError("adapter")
-        queries = [
-            _bounded_text("query", query, max_length=1800, required=True)
-            for query in query_plan
-        ]
-        if len(queries) > 3:
-            raise ValueError("query_count")
-        run_id = self._new_id("slr")
-        with self.conn:
-            if identity is not None:
-                self._upsert_case_row(case_id, identity, at=at)
-            self.conn.execute(
-                "INSERT INTO security_lifecycle_investigation_runs "
-                "(run_id,case_id,trigger,adapter,status,query_plan_json,query_count,"
-                "result_count,fetch_count,usage_json,failure_code,started_at,"
-                "finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    run_id,
-                    case_id,
-                    trigger,
-                    adapter,
-                    "queued",
-                    _canonical_json(queries, max_bytes=6000, name="query_plan"),
-                    len(queries),
-                    None,
-                    0,
-                    "{}",
-                    None,
-                    None,
-                    None,
-                    at,
-                ),
-            )
-        return run_id
-
     def get_investigation_run(self, run_id: str) -> dict:
         row = self.conn.execute(
             "SELECT * FROM security_lifecycle_investigation_runs WHERE run_id=?",
@@ -537,72 +480,6 @@ class SecurityLifecycleInvestigationStore:
             (case_id,),
         ).fetchall()
         return [self.get_automation_run(str(row["run_id"])) for row in rows]
-
-    def start_investigation_run(self, run_id: str, *, at: str) -> None:
-        self._assert_write()
-        row = self.get_investigation_run(run_id)
-        if row["status"] != "queued":
-            raise ValueError("terminal_or_invalid_run_transition")
-        with self.conn:
-            self.conn.execute(
-                "UPDATE security_lifecycle_investigation_runs "
-                "SET status='running',started_at=? WHERE run_id=?",
-                (at, run_id),
-            )
-
-    def succeed_investigation_run(
-        self,
-        run_id: str,
-        *,
-        result_count: int,
-        fetch_count: int,
-        usage: Mapping[str, object],
-        at: str,
-    ) -> dict:
-        self._assert_write()
-        row = self.get_investigation_run(run_id)
-        if row["status"] != "running":
-            raise ValueError("terminal_or_invalid_run_transition")
-        if int(result_count) < 0:
-            raise ValueError("result_count")
-        if not 0 <= int(fetch_count) <= 5:
-            raise ValueError("fetch_count")
-        usage_json = _canonical_json(dict(usage), max_bytes=4096, name="usage")
-        with self.conn:
-            self.conn.execute(
-                "UPDATE security_lifecycle_investigation_runs SET "
-                "status='succeeded',result_count=?,fetch_count=?,usage_json=?,"
-                "failure_code=NULL,finished_at=? WHERE run_id=?",
-                (int(result_count), int(fetch_count), usage_json, at, run_id),
-            )
-        return self.get_investigation_run(run_id)
-
-    def fail_investigation_run(
-        self,
-        run_id: str,
-        *,
-        failure_code: str,
-        usage: Mapping[str, object],
-        at: str,
-        fetch_count: int = 0,
-    ) -> dict:
-        self._assert_write()
-        row = self.get_investigation_run(run_id)
-        if row["status"] != "running":
-            raise ValueError("terminal_or_invalid_run_transition")
-        if failure_code not in RUN_FAILURE_CODES:
-            raise ValueError("failure_code")
-        if not 0 <= int(fetch_count) <= 5:
-            raise ValueError("fetch_count")
-        usage_json = _canonical_json(dict(usage), max_bytes=4096, name="usage")
-        with self.conn:
-            self.conn.execute(
-                "UPDATE security_lifecycle_investigation_runs SET "
-                "status='failed',result_count=NULL,fetch_count=?,usage_json=?,failure_code=?,"
-                "finished_at=? WHERE run_id=?",
-                (int(fetch_count), usage_json, failure_code, at, run_id),
-            )
-        return self.get_investigation_run(run_id)
 
     def add_evidence(
         self,
