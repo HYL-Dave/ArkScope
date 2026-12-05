@@ -919,7 +919,7 @@ def research_surfaces(store, targets, case, monkeypatch):
     from src.tools.data_access import DataAccessLayer
     from src.tools.registry import create_default_registry
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
     monkeypatch.setenv("ARKSCOPE_ARTICLE_REVIEW_DIR", str(store.assets.root.parent))
     monkeypatch.setattr("src.tools.sa_tools._is_sa_enabled", lambda: True)
     monkeypatch.setattr("src.sa.article_acquisition_settings.load_article_settings", lambda *args: ArticleAcquisitionSettings())

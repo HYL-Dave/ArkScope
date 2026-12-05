@@ -203,7 +203,7 @@ def test_query_rows_and_associations_share_one_read_snapshot(capture, monkeypatc
 def test_api_channels_keep_pick_entry_exit_and_link_evidence(capture, channel, monkeypatch):
     from src.tools import sa_tools
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setattr(sa_tools, "_is_sa_enabled", lambda: True)
     dal = SimpleNamespace(_backend=capture, get_sa_pick_detail=capture.get_sa_pick_detail,
@@ -221,7 +221,7 @@ def test_api_channels_keep_pick_entry_exit_and_link_evidence(capture, channel, m
 def test_all_channels_can_follow_event_evidence_from_feed_to_article(capture, channel, monkeypatch):
     from src.tools import sa_tools
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setattr(sa_tools, "_is_sa_enabled", lambda: True)
     dal = SimpleNamespace(_backend=capture)
@@ -361,7 +361,7 @@ def test_pick_detail_retains_other_symbols_evidence_and_identifies_its_match(cap
 def test_related_offset_survives_api_adapters(capture, channel, monkeypatch):
     from src.tools import sa_tools
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setattr(sa_tools, "_is_sa_enabled", lambda: True)
     dal = SimpleNamespace(_backend=capture, get_sa_pick_detail=capture.get_sa_pick_detail)

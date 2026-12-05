@@ -354,7 +354,7 @@ def test_holdings_never_sum_unverified_broker_base_currencies(tmp_path, monkeypa
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_all_channels_can_read_article_then_complete_comment(captured, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
     from src.sa.article_body_capture import encode_capture
 
     dal, path, body = captured
@@ -387,7 +387,7 @@ def test_all_channels_can_read_article_then_complete_comment(captured, channel):
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_all_channels_can_read_holdings_without_initialization_or_sync(holdings, channel, monkeypatch):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setattr(PortfolioStore, "_ensure_schema", Mock(side_effect=AssertionError("schema write")))
     monkeypatch.setattr(portfolio_ibkr, "read_ibkr_portfolio_snapshot", Mock(side_effect=AssertionError("broker access")))
@@ -403,7 +403,7 @@ def test_all_channels_can_read_holdings_without_initialization_or_sync(holdings,
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_all_channels_report_unscored_comment_backlog_without_starting_extraction(captured, channel, monkeypatch):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setattr("src.sa.comment_signal_backfill.run_backfill", Mock(side_effect=AssertionError("extraction")))
     result = unwrap(asyncio.run(invoke(channel, "get_sa_comment_focus", {"window_days": 90}, captured[0])))
@@ -475,7 +475,7 @@ def test_default_long_comment_page_fits_native_insertion_budget(captured, refere
     from src.agents.shared.compressor.layers import apply_layer_0
     from src.agents.config import AgentConfig
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, path, body = captured
     if period_evidence:
@@ -585,7 +585,7 @@ def test_all_exporters_admit_only_the_intended_new_tools_and_publish_paging():
 
     required = {"get_sa_article_detail", "get_sa_comment_focus", "get_portfolio_holdings", "get_sa_holding_period",
                 "get_sa_article_review", "get_sa_article_review_evidence", "get_sa_article_research"}
-    assert chatgpt == claude and len(chatgpt) == 31 and required <= chatgpt
+    assert chatgpt == claude and len(chatgpt) == 28 and required <= chatgpt
     assert not {"save_report", "save_memory", "web_browse", "get_option_chain"} & chatgpt
     for name in ("deep_researcher", "data_summarizer"):
         assert required | {"get_sa_feed"} <= set(SUBAGENT_REGISTRY[name].tool_names)
@@ -613,7 +613,7 @@ def test_retained_unicode_envelopes_obey_utf8_budget(tool, wrapped, status, budg
     from src.tools import retained_read_results
     monkeypatch.setattr(retained_read_results, "MAX_OUTPUT_BYTES", 8000)
     from src.tools.retained_read_results import canonical_json, retained_read_reducer
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     value = {"status": status, "snapshot_id": "a" * 64, "text": "\u4e2d\U0001f4ca" * 1200}
     payload = canonical_json(value)
@@ -644,7 +644,7 @@ def test_retained_small_unicode_success_and_failure_are_unchanged(tool, wrapped,
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_retained_failure_bounds_optional_metadata_but_keeps_snapshot(tool, wrapped):
     from src.tools.retained_read_results import canonical_json, retained_read_reducer
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     value = {"status": "ok", "snapshot_id": "c" * 64, "body": "x" * 9000,
              "provider": "seeking_alpha", "source": "\U0001f4ca" * 256,
@@ -681,7 +681,7 @@ def test_retained_impossible_budget_fails_explicitly(tool, wrapped):
 def test_review_readers_use_whole_page_recovery(tool, code):
     from src.agents.shared.compressor.layers import apply_layer_0
     from src.tools.retained_read_results import bounded_result
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     value = {"status": "ok", "snapshot_id": "e" * 64, "rows": [{"text": "\U0001f4ca" * 9000}]}
     failure = bounded_result(tool, value, max_bytes=7744)
@@ -728,7 +728,7 @@ def test_legacy_bounded_result_does_not_change_global_output_policy():
 @pytest.mark.parametrize("tool", _LEGACY_RETAINED_TOOLS)
 def test_retained_wrapper_itself_counts_against_budget(tool):
     from src.tools.retained_read_results import canonical_json, retained_read_reducer
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     raw = canonical_json({"status": "ok", "snapshot_id": "a" * 64, "text": "\u4e2d\U0001f4ca" * 100})
     budget = len(raw.encode("utf-8"))

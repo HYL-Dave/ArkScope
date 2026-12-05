@@ -239,7 +239,7 @@ def test_oversize_recovery_never_recommends_an_impossible_smaller_page(limit, ac
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_minimum_page_and_basis_survive_each_channel_with_large_history(financial_local, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, http, _ = financial_local
     configure(80, "quarterly")

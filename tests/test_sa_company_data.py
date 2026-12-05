@@ -433,7 +433,7 @@ def test_native_capture_uses_sa_only_and_disabled_route_blocks_read_and_write(lo
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_observation_pagination_and_provenance_survive_four_model_channels(local, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, db = local
     receipt = save_capture(capture())

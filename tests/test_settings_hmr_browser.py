@@ -60,7 +60,7 @@ def isolated_settings_vite(tmp_path):
 
 
 @pytest.mark.parametrize("source_name,burst", [
-    ("secFilingForms.ts", False),
+    ("macroIndicators.ts", False),
     ("dataScheduleControls.tsx", False),
     ("dataScheduleControls.tsx", True),
 ])

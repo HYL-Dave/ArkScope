@@ -718,15 +718,12 @@ async def run_query_stream(
         async def on_tool_end(self, context, agent, tool, result):
             if not self.active:
                 return
-            from src.sec_research.citations import citation_event_fields
-
             call_id, data = self.metadata(context, tool)
             result = check_output_value(result)
             if call_id is not None and call_id in self.observed:
                 return
-            fields = citation_event_fields(data["tool"], result)
             text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-            self.publish(EventType.tool_end, {**data, "summary": text[:200], "chars": len(text), **fields})
+            self.publish(EventType.tool_end, {**data, "summary": text[:200], "chars": len(text)})
             self.observed.add(call_id)
 
     # Outer try ensures ANY exception (runner or post-processing) logs to scratchpad
@@ -743,16 +740,13 @@ async def run_query_stream(
         for _attempt in range(_max_retries):
             try:
                 hooks = ToolEvents(_attempt)
-                async def run_with_child_events():
-                    from ..shared.subagent import observe_subagent_sec
+                async def run_with_delegates():
+                    from ..shared.subagent import own_delegated_calls
 
-                    async with observe_subagent_sec(
-                        lambda event: hooks.publish(event.type, event.data),
-                        enabled=lambda: hooks.active,
-                    ):
+                    async with own_delegated_calls():
                         return await Runner.run(agent, hooks=hooks, **runner_kwargs)
 
-                worker = asyncio.create_task(run_with_child_events())
+                worker = asyncio.create_task(run_with_delegates())
                 worker.add_done_callback(lambda done, ready=hooks.ready: ready.set())
                 try:
                     while True:

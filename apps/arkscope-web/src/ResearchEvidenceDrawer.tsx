@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { FileText } from "lucide-react";
 
-import { getResearchRun, getResearchRunEvents, type ResearchRunDTO, type SecCitation, type SecCitationTrace } from "./api";
-import { SecCitationGap, SecCitationView } from "./SecCitationView";
+import { getResearchRun, getResearchRunEvents, type ResearchRunDTO } from "./api";
 import {
   presentResearchRoute,
   presentResearchSelection,
@@ -19,7 +17,8 @@ import { quotaKindForAuthMode } from "./researchSelection";
 import { formatSystemTimestamp } from "./timeDisplay";
 import { Button, Drawer, InlineAlert, StatusBadge } from "./ui";
 
-interface EvidenceRow extends SecCitationTrace {
+interface EvidenceRow {
+  call_id?: string;
   name: string;
   input?: unknown;
   resultPreview?: string;
@@ -56,14 +55,14 @@ export function researchEvidenceRows(
   if (!message && activeTrace.length > 0) {
     return activeTrace
       .filter((row): row is ToolTraceRow => row.kind === "tool")
-      .map(({ kind: _kind, done, chars: _chars, result_preview, ...row }) => ({
-        ...row,
+      .map(({ name, input, call_id, done, result_preview }) => ({
+        name, input, call_id,
         resultPreview: result_preview,
         completion: done ? "complete" : "running",
       }));
   }
-  return (message?.tool_calls ?? []).map(({ result_preview, ...call }) => ({
-    ...call,
+  return (message?.tool_calls ?? []).map(({ name, input, call_id, result_preview }) => ({
+    name, input, call_id,
     resultPreview: result_preview,
     completion: "recorded",
   }));
@@ -112,18 +111,6 @@ export function ResearchEvidenceDrawer({
     [activeTrace, message],
   );
   const hasEvidence = evidence.length > 0;
-  const evidenceOwner = message ?? activeRun?.id ?? activeTrace;
-  const [sourceSelection, setSourceSelection] = useState<{
-    owner: typeof evidenceOwner; key: string; citation: SecCitation;
-  } | null>(null);
-  const sourceTriggers = useRef(new Map<string, HTMLButtonElement>());
-  const selectedSource = open && sourceSelection?.owner === evidenceOwner ? sourceSelection : null;
-  useEffect(() => { setSourceSelection(null); }, [open, evidenceOwner]);
-  const closeSource = () => {
-    const trigger = selectedSource ? sourceTriggers.current.get(selectedSource.key) : null;
-    setSourceSelection(null);
-    if (trigger?.isConnected) trigger.focus();
-  };
   // A selected transcript turn owns its exact linkage. Never borrow a newer
   // active/latest run for a legacy message that has no persisted run_id.
   const runId = message ? (message.runId ?? null) : (activeRun?.id ?? null);
@@ -208,7 +195,9 @@ export function ResearchEvidenceDrawer({
           seq: event.seq,
           type: event.type,
           created_at: event.created_at,
-          data: event.data,
+          data: Object.fromEntries(Object.entries(event.data ?? {}).filter(
+            ([key]) => key !== "sec_citations" && key !== "sec_citation_gaps",
+          )),
         }));
         const nextDiagnostic = sanitizeResearchDiagnostic(safeJson(safe), 8_000);
         setDiagnosticState((current) => (
@@ -281,7 +270,6 @@ export function ResearchEvidenceDrawer({
     () => researchEvidenceTokenRows(usage, researchT),
     [researchLocale, researchT, usage],
   );
-  let factOrdinal = 0;
 
   return (
     <Drawer
@@ -313,22 +301,6 @@ export function ResearchEvidenceDrawer({
                   {boundedPreview(row.resultPreview) ? (
                     <div className="research-evidence-preview tiny muted">{boundedPreview(row.resultPreview)}</div>
                   ) : null}
-                  {row.sec_citations?.map((citation, citationIndex) => {
-                    const key = `${index}:${citationIndex}`;
-                    const label = citation.kind === "document" ? citation.document_id
-                      : citation.kind === "filing" ? citation.filing_id : citation.cik;
-                    const kind = citation.kind === "document" ? researchT(($) => $.citations.document)
-                      : citation.kind === "filing" ? researchT(($) => $.citations.filing)
-                        : researchT(($) => $.citations.fact, { position: ++factOrdinal });
-                    return <Button key={key} tone="ghost" size="compact" className="sec-citation-open"
-                      data-sec-citation-open={key} aria-expanded={selectedSource?.key === key}
-                      aria-label={researchT(($) => $.citations.open, { kind, label })}
-                      ref={(element) => { if (element) sourceTriggers.current.set(key, element); else sourceTriggers.current.delete(key); }}
-                      icon={<FileText size={16} />} onClick={() => setSourceSelection({ owner: evidenceOwner, key, citation })}>
-                      <span>{kind}: {label}</span>
-                    </Button>;
-                  })}
-                  {row.sec_citation_gaps?.map((code, gapIndex) => <SecCitationGap key={gapIndex} code={code} />)}
                 </li>
               ))}
             </ul>
@@ -337,7 +309,6 @@ export function ResearchEvidenceDrawer({
           )}
         </section>
 
-        {selectedSource ? <SecCitationView key={selectedSource.key} citation={selectedSource.citation} onClose={closeSource} /> : null}
 
         <section className="research-run-details">
           <h3 className="surface-title tiny">{researchT(($) => $.evidence.runDetails)}</h3>

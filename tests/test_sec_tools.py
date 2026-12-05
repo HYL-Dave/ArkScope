@@ -23,15 +23,6 @@ class TestSecReplacement:
         assert callable(sec_edgar_financials.SECEdgarFinancials.get_income_statement)
         assert base.SECFiling
 
-    def test_new_catalog_uses_real_tool_service(self, tmp_path, monkeypatch):
-        from tests.test_sec_research_tool_adapters import tool_fixture, wire, CIK
-        from src.tools.registry import create_default_registry
-        fixture = tool_fixture.__wrapped__(tmp_path)
-        wire(monkeypatch, fixture.service)
-        registry = create_default_registry()
-        result = registry.get("list_sec_filings").function(issuer=CIK, forms=["10-Q"], freshness="auto")
-        assert len(result["data"]) == 1 and result["data"][0]["form"] == "10-Q"
-        assert result["data"][0]["sources"][0]["source"]["pointer"]
 
 
 # ============================================================

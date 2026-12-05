@@ -613,27 +613,13 @@ async def run_query_stream(
 
                 # Execute the tool
                 if tool_name == "delegate_to_subagent":
-                    from ..shared.subagent import observe_subagent_sec
+                    from ..shared.subagent import own_delegated_calls
 
-                    child_events = []
-                    try:
-                        async with observe_subagent_sec(child_events.append):
-                            result = await execute_tool_async(tool_name, tool_input, dal)
-                    except (Exception, asyncio.CancelledError):
-                        # Retain admitted completions before the terminal. Never
-                        # yield on GeneratorExit from an explicit stream close.
-                        for event in child_events:
-                            yield event
-                        raise
-                    else:
-                        for event in child_events:
-                            yield event
+                    async with own_delegated_calls():
+                        result = await execute_tool_async(tool_name, tool_input, dal)
                 else:
                     result = await execute_tool_async(tool_name, tool_input, dal)
                 result = check_output_value(result)
-                from src.sec_research.citations import citation_event_fields
-
-                citation_fields = citation_event_fields(tool_name, result)
                 # P1.4 Layer 0: budget + overflow disk persist + observability
                 # metadata. compression dict carries raw/compressed digests +
                 # bytes + overflow_record_id so audit pipelines can reconcile
@@ -666,7 +652,6 @@ async def run_query_stream(
                     "input": tool_input,
                     "summary": result_str[:200],
                     "chars": len(result_str),
-                    **citation_fields,
                 })
 
                 tool_results.append({

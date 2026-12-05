@@ -1283,10 +1283,9 @@ def get_anthropic_tools() -> List[Dict[str, Any]]:
     ])
 
     from src.tools.registry import ToolRegistry
-    sec = ToolRegistry()
-    sec._register_sec_research_tools()
-    sec._register_sa_company_tools()
-    tools.extend(sec.to_anthropic_schema())
+    company = ToolRegistry()
+    company._register_sa_company_tools()
+    tools.extend(company.to_anthropic_schema())
     review = ToolRegistry()
     review._register_sa_tools()
     tools.extend(item for item in review.to_anthropic_schema() if item["name"] in {
@@ -1343,35 +1342,28 @@ async def execute_tool_async(
     dal: "DataAccessLayer",
 ) -> str:
     """Await acquisition workers and delegated children within the caller's lifetime."""
-    from src.sec_research.tool_results import SEC_TOOL_NAMES
 
     if tool_name == "get_fundamentals_analysis":
         from src.fundamentals.execution import invoke_financial_tool
         return await invoke_financial_tool(lambda: execute_tool(tool_name, tool_input, dal))
 
-    if tool_name not in SEC_TOOL_NAMES and tool_name != "delegate_to_subagent":
+    if tool_name != "delegate_to_subagent":
         return execute_tool(tool_name, tool_input, dal)
 
     from src.agents.shared.output_boundary import OutputBoundaryError
     from src.agents.shared.output_events import check_output_value
-    from src.sec_research.tool_execution import invoke_sec_tool
 
     try:
         check_output_value({"tool": tool_name, "input": tool_input})
     except OutputBoundaryError as exc:
         return json.dumps({"error": exc.code})
     try:
-        if tool_name == "delegate_to_subagent":
-            from src.agents.shared.subagent import dispatch_subagent_async
+        from src.agents.shared.subagent import dispatch_subagent_async
 
-            result = await dispatch_subagent_async(
-                subagent_name=tool_input["subagent"],
-                task=tool_input["task"],
-                context_json=tool_input.get("context_json", ""),
-                dal=dal,
-            )
-        else:
-            result = await invoke_sec_tool(tool_name, tool_input)
+        result = await dispatch_subagent_async(
+            subagent_name=tool_input["subagent"], task=tool_input["task"],
+            context_json=tool_input.get("context_json", ""), dal=dal,
+        )
         return _serialize_result(result, tool_name=tool_name)
     except Exception as exc:
         from src.tools.result_policy import sanitize_tool_error
@@ -1397,7 +1389,6 @@ def execute_tool(
     Returns:
         JSON string result
     """
-    from src.sec_research.tool_results import SEC_TOOL_NAMES
     from src.tools.news_tools import (
         get_ticker_news,
         search_news_by_keyword,
@@ -1767,7 +1758,7 @@ def execute_tool(
     from src.tools.financial_comparison_tools import compare_financial_sources
     tool_map["compare_financial_sources"] = lambda: compare_financial_sources(dal, **tool_input)
 
-    if tool_name not in tool_map and tool_name not in SEC_TOOL_NAMES:
+    if tool_name not in tool_map:
         return json.dumps({"error": "Unknown tool", "code": "invalid_value"})
 
     from src.agents.shared.output_boundary import OutputBoundaryError
@@ -1786,9 +1777,6 @@ def execute_tool(
                            if item["name"] == tool_name)
             if not isinstance(tool_input, dict) or set(tool_input) - set(allowed):
                 raise ValueError("financial_tool_arguments_invalid")
-        if tool_name in SEC_TOOL_NAMES:
-            import asyncio
-            return asyncio.run(execute_tool_async(tool_name, tool_input, dal))
         result = tool_map[tool_name]()
         if tool_name == "get_fundamentals_analysis":
             from src.fundamentals.tool_results import apply_financial_result_budget

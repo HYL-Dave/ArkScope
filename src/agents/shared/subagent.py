@@ -6,29 +6,24 @@ Each subagent has its own model, system prompt, tool subset, and token tracker.
 Subagents start from clean state and return structured JSON results.
 
 Model communication stays structured JSON, with no message history sharing.
-Native parents may observe admitted SEC completions independently of that JSON.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from copy import copy
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
-from uuid import uuid4
 
-from .events import AgentEvent, EventType
 from .output_boundary import output_scope
 from .output_events import check_output_value, protect_output_text
 from src.auth_drivers.runtime_binding import register_output_api_key
 
 logger = logging.getLogger(__name__)
 
-_sec_completion_observer = ContextVar("subagent_sec_completion_observer", default=None)
 _delegated_call_owner = ContextVar("subagent_call_owner", default=None)
 
 
@@ -69,52 +64,15 @@ class _SubagentCalls:
 
 
 @asynccontextmanager
-async def observe_subagent_sec(publish, *, enabled=lambda: True):
-    """Borrow a native parent's sink only for this awaited invocation."""
-    active = True
-
-    def completed(name, arguments, call_id, result):
-        if not active or not enabled():
-            return
-        from src.sec_research.citations import citation_event_fields
-        from src.sec_research.tool_results import SEC_TOOL_NAMES
-
-        if name.removeprefix("tool_") not in SEC_TOOL_NAMES:
-            return
-        result = check_output_value(result)
-        arguments = check_output_value(arguments)
-        if isinstance(arguments, str):
-            arguments = json.loads(arguments)
-        fields = citation_event_fields(name, result)
-        text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-        publish(AgentEvent(EventType.tool_end, check_output_value({
-            "tool": name, "input": arguments, "call_id": call_id,
-            "summary": text[:200], "chars": len(text), **fields,
-        })))
-
-    token = _sec_completion_observer.set(completed)
+async def own_delegated_calls():
+    """Keep the parent's delegated tasks alive through cancellation and cleanup."""
     calls = _SubagentCalls()
-    owner_token = _delegated_call_owner.set(calls)
+    token = _delegated_call_owner.set(calls)
     try:
         yield
     finally:
-        active = False
-        _sec_completion_observer.reset(token)
-        _delegated_call_owner.reset(owner_token)
+        _delegated_call_owner.reset(token)
         await calls.close()
-
-
-class _ChildSecCompletions:
-    """Isolate SDK call IDs and fence callbacks before child client cleanup."""
-
-    def __init__(self):
-        self.observer = _sec_completion_observer.get()
-        self.namespace = uuid4().hex
-        self.active = True
-
-    def complete(self, name, arguments, call_id, result):
-        if self.active and self.observer is not None:
-            self.observer(name, arguments, f"delegate:{self.namespace}:{call_id}", result)
 
 
 # ── 1M context ─────────────────────────────────────────────────
@@ -162,8 +120,6 @@ def _filter_anthropic_tools(
 ) -> List[Dict[str, Any]]:
     """Filter Anthropic tool schemas to only include allowed names."""
     allowed = set(allowed_names)
-    from src.sec_research.tool_results import require_sec_inventory
-    require_sec_inventory((t["name"] for t in all_tools), allowed)
     return [t for t in all_tools if t["name"] in allowed]
 
 
@@ -173,8 +129,6 @@ def _filter_openai_tools(all_tools: List, allowed_names: List[str]) -> List:
     Handles the tool_ prefix convention used by OpenAI SDK wrappers.
     """
     allowed = set(allowed_names)
-    from src.sec_research.tool_results import require_sec_inventory
-    require_sec_inventory((getattr(t, "name", "").removeprefix("tool_") for t in all_tools), allowed)
     allowed_prefixed = {f"tool_{n}" for n in allowed_names}
     return [
         t for t in all_tools
@@ -227,7 +181,7 @@ You are a deep research analyst in the ArkScope trading system.
 Your job is to perform thorough, multi-tool investigation of a specific topic.
 
 When given a research task:
-1. Gather data from ArkScope's structured news, SEC, price, fundamental, and
+1. Gather data from ArkScope's structured news, price, fundamental, and
    event tools
 2. Cross-reference findings for consistency
 3. Identify contradictions and data gaps
@@ -335,9 +289,6 @@ SUBAGENT_REGISTRY: Dict[str, SubagentConfig] = {
             "get_sa_article_research",
             "get_sa_comment_focus",
             "get_portfolio_holdings",
-            "list_sec_filings",
-            "get_sec_financial_facts",
-            "read_sec_filing",
             "web_browse",
         ],
         max_turns=10,
@@ -571,7 +522,6 @@ async def _run_anthropic_subagent(
     from src.auth_drivers.live_resolver import live_anthropic_async_client
     client = live_anthropic_async_client()
     cancelled = False
-    completions = _ChildSecCompletions()
     try:
         responses = AnthropicResponseCleanup()
         from src.auth_drivers.anthropic_client import with_anthropic_middleware
@@ -611,7 +561,7 @@ async def _run_anthropic_subagent(
         # 1M context: GA for 4.6 (no header). Legacy models still need beta header.
         use_beta = _use_extended_context_beta(config.model, config.extended_context)
 
-        for turn in range(config.max_turns):
+        for _ in range(config.max_turns):
             if use_beta:
                 stream_ctx = client.beta.messages.stream(
                     model=config.model,
@@ -660,7 +610,6 @@ async def _run_anthropic_subagent(
                 tools_used.append(tool_use.name)
                 logger.debug(f"Subagent tool call: {tool_use.name}")
                 result = await execute_tool_async(tool_use.name, tool_use.input, dal)
-                completions.complete(tool_use.name, tool_use.input, f"{turn}:{tool_use.id}", result)
                 tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": tool_use.id,
@@ -679,7 +628,6 @@ async def _run_anthropic_subagent(
         cancelled = True
         raise
     finally:
-        completions.active = False
         try:
             await _close_async_client(client)
         except Exception:
@@ -750,7 +698,7 @@ async def _run_openai_subagent(
     execution_detail = model_execution_admission_detail(config.model)
     if execution_detail is not None:
         raise ValueError(execution_detail)
-    from agents import Agent, ModelSettings, OpenAIResponsesModel, RunConfig, RunHooks, Runner
+    from agents import Agent, ModelSettings, OpenAIResponsesModel, RunConfig, Runner
     from openai.types.shared import Reasoning
     from src.auth_drivers.live_resolver import live_openai_async_client
 
@@ -764,13 +712,14 @@ async def _run_openai_subagent(
     # Create and filter tools
     all_tools = create_openai_tools(dal)
     tools = _filter_openai_tools(all_tools, config.tool_names)
-    sec_calls = _SubagentCalls()
-    from src.sec_research.tool_results import SEC_TOOL_NAMES
+    financial_calls = _SubagentCalls()
 
     for tool in tools:
-        if getattr(tool, "name", "").removeprefix("tool_") in SEC_TOOL_NAMES:
+        # This handler owns a background financial read; the SDK may cancel
+        # the tool task without joining its synchronous worker.
+        if getattr(tool, "name", "").removeprefix("tool_") == "get_fundamentals_analysis":
             async def invoke_owned(context, arguments, invoke=tool.on_invoke_tool):
-                sec_calls.track()
+                financial_calls.track()
                 return await invoke(context, arguments)
 
             tool.on_invoke_tool = invoke_owned
@@ -784,11 +733,6 @@ async def _run_openai_subagent(
 
     client = live_openai_async_client()
     cancelled = False
-    completions = _ChildSecCompletions()
-
-    class SecCompletions(RunHooks):
-        async def on_tool_end(self, context, agent, tool, result):
-            completions.complete(tool.name, context.tool_arguments, context.tool_call_id, result)
 
     try:
         register_output_api_key(client)
@@ -809,7 +753,6 @@ async def _run_openai_subagent(
             max_turns=config.max_turns,
             auto_previous_response_id=True,
             run_config=RunConfig(trace_include_sensitive_data=False),
-            hooks=SecCompletions(),
         )
 
         # Extract tools used and token usage
@@ -833,9 +776,8 @@ async def _run_openai_subagent(
         cancelled = True
         raise
     finally:
-        completions.active = False
         try:
-            await sec_calls.close()
+            await financial_calls.close()
         except asyncio.CancelledError:
             cancelled = True
             raise

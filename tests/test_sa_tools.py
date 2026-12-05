@@ -769,7 +769,7 @@ class TestBridgeIntegration:
         from contextlib import closing
         from tests.test_freshness_tool_channels import invoke
         from tests.test_sa_feed import _dal, _seed
-        from tests.test_sec_research_tool_adapters import unwrap
+        from tests.support.tool_output import unwrap
 
         db = tmp_path / "sa.db"
         _seed(db)

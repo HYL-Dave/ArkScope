@@ -91,7 +91,7 @@ def test_all_company_pages_reopen_under_app_aliases(local, dataset, path, view, 
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_canonical_company_reads_reach_all_tool_channels(local, dataset, path, view, currency, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, db = local
     receipt = save_capture(provider_capture(dataset, path, view))

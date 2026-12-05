@@ -6,34 +6,6 @@ import { describe, expect, it } from "vitest";
 
 import { initializeI18n, resourceNamespaces, resources } from "./resources";
 type ResourceTree = Record<string, unknown>;
-const secScheduleKeys = [
-  "title", "lastAttempt", "lastAcquisition", "lastCompleted", "nextEligible", "eligible", "disabled",
-  "succeeded", "failed", "running", "universe", "attempted", "confirmed", "failedIssuers", "deferred",
-  "filings", "facts", "requests", "unresolved", "stop", "unavailable",
-];
-const secFormGroupKeys = ["reports", "events", "ownership", "offering", "other"];
-const secFormNameKeys = [
-  "annual", "quarterly", "foreignAnnual", "canadianAnnual", "historicalAnnual", "lateAnnual", "lateQuarterly",
-  "current", "foreignCurrent", "proxy", "preliminaryProxy", "additionalProxy", "revisedProxy", "nonManagementProxy",
-  "exemptProxy", "rollupProxy", "specialized", "iran", "initialOwnership", "ownershipChanges", "annualOwnership",
-  "proposedSale", "beneficialOwnership", "shortOwnership", "registration", "shelf", "businessCombination", "employeePlan",
-  "employeePlanAmendment", "prospectus", "freeWritingProspectus", "issuerTender", "listedRegistration", "delisting",
-  "exchangeDelisting", "listingCertification", "nyseCertification", "correspondence", "secLetter", "noAction",
-];
-const secResearchKeys = [
-  "title", "symbol", "symbolExample", "load", "refresh", "resume", "reread", "budget", "unit", "bytes", "gib",
-  "administration", "identified", "issuerError", "issuerNotFound", "issuerAmbiguous", "directoryUnavailable", "updateDirectory",
-  "save", "saved", "reloadConfig", "invalidBudget", "configError", "saveError", "readError", "confirmationMismatch",
-  "refreshError", "unconfirmed", "errorDetail", "loading", "unknown", "ok", "empty", "partial",
-  "unavailable", "objects", "reservations", "orphans", "charged", "remaining", "overBudget",
-  "byteCount", "confirmedBudget", "storedStatus", "receipt", "observed", "coverage", "gaps",
-  "snapshots", "catalog", "facts", "views", "forms", "filedFrom", "filedTo", "amendments",
-  "concepts", "asOf", "revisions", "latest", "all", "previous", "next", "page", "filingId",
-  "factId", "accession", "form", "filedDate", "reportDate", "acceptedAt", "document",
-  "catalogUrl", "namespace", "concept", "value", "factUnit", "start", "end",
-  "unclassifiedForm", "amendedForm",
-] as const;
-
 interface PortfolioSourceClaim {
   signature: string;
   count: number;
@@ -897,8 +869,8 @@ describe("bundled i18n resources", () => {
     const expectedCounts = {
       common: 80,
       shell: 55,
-      settings: 1521,
-      research: 251,
+      settings: 1371,
+      research: 234,
       explore: 1771,
       portfolio: 374,
       system: 24,
@@ -983,7 +955,7 @@ describe("bundled i18n resources", () => {
           total += actual;
         }
       }
-      expect(total, `${locale}.total`).toBe(4076);
+      expect(total, `${locale}.total`).toBe(3909);
       const research = flattenResource(localeResources.research as ResourceTree);
       expect(research.get("workspace.chooseSupportedEffort")).toBeTruthy();
       expect(research.get("workspace.stopping")).toBeTruthy();
@@ -1001,10 +973,6 @@ describe("bundled i18n resources", () => {
           "errors.completionUnverifiedDetail", "errors.completionUnverifiedTitle",
           "errors.persistenceDetail", "errors.persistenceTitle",
         ]);
-      expect(Object.keys(resources[locale].settings.secResearch).sort()).toEqual([...secResearchKeys, "schedule", "formGroups", "formNames"].sort());
-      expect(Object.keys(resources[locale].settings.secResearch.schedule).sort()).toEqual([...secScheduleKeys].sort());
-      expect(Object.keys(resources[locale].settings.secResearch.formGroups).sort()).toEqual([...secFormGroupKeys].sort());
-      expect(Object.keys(resources[locale].settings.secResearch.formNames).sort()).toEqual([...secFormNameKeys].sort());
 
       const settings = flattenResource(localeResources.settings as ResourceTree);
       expect(
@@ -1496,7 +1464,6 @@ describe("bundled i18n resources", () => {
       "dataSources.catalog.controls.sa_extension",
       "dataSources.catalog.controls.connections",
       "dataSources.catalog.controls.price_coverage",
-      "dataSources.catalog.controls.sec_research",
       "dataSources.routing.title",
       "dataSources.routing.dataset",
       "dataSources.routing.selectionOrder",
@@ -1544,11 +1511,6 @@ describe("bundled i18n resources", () => {
       "dataSources.schedule.watchdog.startedAt",
       ...["starting", "connecting", "preparing", "qualification", "history", "fetching", "committing", "disconnecting", "complete"]
         .map((stage) => `dataSources.schedule.watchdog.stages.${stage}`),
-      ...secScheduleKeys.map((key) => `secResearch.schedule.${key}`),
-      ...secFormGroupKeys.map((key) => `secResearch.formGroups.${key}`),
-      ...secFormNameKeys.map((key) => `secResearch.formNames.${key}`),
-      "dataSources.schedule.sources.secResearch.label",
-      "dataSources.schedule.sources.secResearch.description",
       "dataSources.schedule.sources.fredSeries.label",
       "dataSources.schedule.sources.fredSeries.description",
       "dataSources.schedule.sources.fredReleaseDates.label",
@@ -1559,7 +1521,6 @@ describe("bundled i18n resources", () => {
       "dataSources.schedule.sources.finnhubEarnings.description",
       "dataSources.schedule.sources.finnhubIpo.label",
       "dataSources.schedule.sources.finnhubIpo.description",
-      ...secResearchKeys.map((key) => `secResearch.${key}`),
       "workspace.routes.savedRefreshFailed",
       "workspace.routes.saveUnknown",
       "workspace.routes.saveSuperseded",

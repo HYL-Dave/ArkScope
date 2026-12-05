@@ -56,7 +56,7 @@ def metric(result, name):
 
 
 def test_new_statements_keep_currency_without_inventing_it_for_legacy_rows():
-    from data_sources.sec_edgar_financials import IncomeStatement
+    from data_sources.financial_statements import IncomeStatement
     from src.tools.analysis_tools import _sec_to_financial_statement
 
     source = IncomeStatement("AAPL", "2025-12-27", "2025-FY", "annual", "EUR", revenue=1)
@@ -253,7 +253,7 @@ def test_bad_queries_are_rejected_before_reading_any_store(sources, monkeypatch,
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_all_model_channels_preserve_qualified_differences(sources, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     result = unwrap(asyncio.run(invoke(channel, "compare_financial_sources", {
         "ticker": "AAPL", "sources": ["seeking_alpha", "financial_datasets"], "row_limit": 1,
@@ -266,7 +266,7 @@ def test_all_model_channels_preserve_qualified_differences(sources, channel):
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_canonical_comparison_maps_only_the_sa_source(sources, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, http, sec = sources
     receipt = save_capture(capture(ticker="BRK.B"))

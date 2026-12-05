@@ -316,53 +316,14 @@ aapl_focused = [
 ]
 ```
 
-### 財報
-```python
-# SEC EDGAR - Company Facts API 提供結構化 JSON
-facts = sec_edgar.fetch_company_facts('AAPL')
-revenue = facts['facts']['us-gaap']['Revenues']['units']['USD']
-```
+### 財報研究
 
----
+研究工具用 `get_fundamentals_analysis` 讀取現有財報，並用
+`compare_financial_sources` 比對 Seeking Alpha 與 Financial Datasets 有提供的期間、幣別及單位。
+資料不足時保留缺口，不推定為零，也不默默改走付費來源。
 
-## SEC EDGAR 現行整合
-
-目前使用專案內的 SEC client，不新增 edgartools 依賴或外部 CLI。
-
-| 現行 owner | 程式碼 | 責任 |
-|-----------|--------|------|
-| `SECEdgarDataSource` | `data_sources/sec_edgar_source.py` | CIK 解析、submissions、filing metadata、Company Facts 與受限的文件文字讀取 |
-| `SECEdgarFinancials` | `data_sources/sec_edgar_financials.py` | 使用 `SECEdgarDataSource` 將財務事實映射為損益表、資產負債表與現金流量表 |
-| `ToolService` | `src/sec_research/tool_service.py` | 持久化 SEC 目錄、精確財務事實、文件擷取及固定快照查詢 |
-| `SecTransport` | `data_sources/sec_transport.py` | 共用 SEC HTTP 邊界，檢查身份、限制回應大小並執行有界重試 |
-| `SecRequestGovernor` | `data_sources/sec_transport.py` | 共用跨程序節流，協調 SEC 請求的起始間隔 |
-
-### 已有的讀取能力
-
-`SECEdgarDataSource.get_cik`、`fetch_submissions` 與 `fetch_company_facts`
-直接讀取 SEC 資料；`SECEdgarFinancials` 提供上層財報映射。
-
-### 持久化研究工具
-
-`src/tools/sec_research_tools.py` 提供三個 `analysis` 工具，皆不需要 DAL 參數：
-
-- `list_sec_filings(issuer, forms=None, filed_from=None, filed_to=None, include_amendments=True, cursor=None, limit=20, freshness="stored")`
-- `get_sec_financial_facts(issuer, metrics=None, concepts=None, fact_ids=None, accession=None, as_of=None, period="all", start=None, end=None, revisions="latest", cursor=None, limit=40, freshness="stored")`
-- `read_sec_filing(filing_id, document_id="primary", section_id=None, query=None, capture_id=None, cursor=None, max_chars=6000, freshness="stored")`
-
-Omitting `freshness` reads only stored data. Missing/old data does not enable
-acquisition. Explicit `auto`/`refresh` may download and persist data; these modes
-are not read-only capabilities or proof of user authorization. The current
-internal permission hook records intent, not interactive consent. Do not expose
-them externally without an enforceable actor/capability gate.
-
-回傳固定 envelope：`status`、`data`、`gaps`、`observed_at`、`coverage`、`next_cursor`。
-保留精確 Decimal TEXT、來源 SHA-256、完整引用及 UTF-8 半開位元組範圍。
-歷史來源未完成時必須呈現 gaps，不能將 recent 目錄宣稱為完整歷史。
-`stored` 與固定 fact/capture/cursor 查詢不擷取外部資料；`refresh` 不可覆寫 pin。
-續頁保留原始 filters、`limit`、`max_chars`；模型通道以實際包裝後大小分配完整記錄，
-無法容納的單筆記錄以明確 size gap 和可前進 cursor 表示，不截斷 JSON。
-`get_insider_trades`、既有財報 mapper 與 `SECEdgarDataSource` 保留。
+App 不提供 SEC 原文閱讀、申報下載排程或舊引用檢視。這不會刪除磁碟上的既有檔案或研究對話。
+底層 `SECEdgarDataSource`、`SecTransport` 與 `SecRequestGovernor` 不是研究頁的替代入口。
 
 ---
 
@@ -372,8 +333,8 @@ them externally without an enforceable actor/capability gate.
 |---------|---------|---------|
 | 股價 | Tiingo | yfinance |
 | 新聞 | Finnhub | Alpha Vantage (需過濾) |
-| 財報數據 (結構化) | `SECEdgarFinancials` | `SECEdgarDataSource.fetch_company_facts` 原始 SEC facts |
-| 財報內容 (文字) | `SECEdgarDataSource.fetch_filing_document_text` 經 `SecTransport` 讀取 SEC HTML | 無獨立備用來源；持久化文件與引用尚待研究服務實作 |
+| 財報數據 (結構化) | Seeking Alpha 財報表格、Financial Datasets | 只在資料可比時列出差異；不自動補抓其他來源 |
+| 財報內容 (文字) | 已取得的 Seeking Alpha 解讀或其他供應商摘要 | 如需 SEC 原文，可在 App 外自行查閱 |
 | 即時報價 | Finnhub | Alpha Vantage |
 | 公司資訊 | Massive | Finnhub |
 

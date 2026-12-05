@@ -84,9 +84,5 @@ def data_source_catalog():
             {"id": "holdings", "sources": [
                 _source("ibkr", "account_capture", "gateway_account_access", controls=("connections",)),
             ]},
-            {"id": "filings", "sources": [
-                _source("sec_edgar", "local_and_opt_in_update", "public_identity",
-                        controls=("sec_research", "source_schedules"), schedules=("sec_research_filings",)),
-            ]},
         ],
     }

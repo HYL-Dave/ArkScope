@@ -170,7 +170,6 @@ class ToolRegistry:
         self._register_financial_calculation_tools()
         self._register_news_event_tools()
         self._register_analysis_tools()
-        self._register_sec_research_tools()
         self._register_security_lifecycle_tools()
         self._register_portfolio_tools()
         self._register_report_tools()
@@ -611,31 +610,6 @@ class ToolRegistry:
                 ToolParameter("days", "integer", "Lookback period in days", required=False, default=30),
             ],
         ))
-
-    def _register_sec_research_tools(self) -> None:
-        from typing import get_args, get_origin, get_type_hints
-        from src.sec_research.tool_results import SEC_RESULT_POLICY
-        from .sec_research_tools import list_sec_filings, get_sec_financial_facts, read_sec_filing
-
-        for function in (list_sec_filings, get_sec_financial_facts, read_sec_filing):
-            hints = get_type_hints(function)
-            parameters = []
-            for name, parameter in inspect.signature(function).parameters.items():
-                annotation = hints[name]
-                variants = get_args(annotation)
-                if type(None) in variants:
-                    annotation = next(t for t in variants if t is not type(None))
-                kind = "array" if get_origin(annotation) is list else {str: "string", int: "integer", bool: "boolean"}[annotation]
-                required = parameter.default is inspect.Parameter.empty
-                parameters.append(ToolParameter(name, kind, name.replace("_", " "),
-                    required=required, default=None if required else parameter.default,
-                    enum={"freshness": ["auto", "stored", "refresh"],
-                          "period": ["all", "instant", "annual", "quarterly", "ytd"],
-                          "revisions": ["latest", "all"]}.get(name),
-                    items={"type": "string"} if kind == "array" else None))
-            self.register(ToolDefinition(name=function.__name__, description=inspect.getdoc(function),
-                function=function, category="analysis", requires_dal=False, parameters=parameters,
-                result_policy=SEC_RESULT_POLICY))
 
     def _register_analysis_tools(self) -> None:
         from .analysis_tools import (

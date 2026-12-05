@@ -540,6 +540,10 @@ fallback. No Massive/EODHD request or LLM spend belongs in this collector.
 
 ### Recovery Owners (2026-09-13)
 
+This section records an earlier release. The operator CLI, orphan cleanup and
+schema administration described here have been retired. Existing stores,
+objects, receipts and saved Research citations are not removed or migrated.
+
 - **SEC-RECOVERY-001, capture-store maintenance:** explicit orphan/unreferenced
   object cleanup is implemented and reviewed through `78157e62`.
   Recovery accounts interrupted objects; explicit cleanup can now reclaim

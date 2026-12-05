@@ -85,8 +85,8 @@ python -m src.daily_update --all --scope active-universe  # provider calls + loc
 ```
 
 The wrapper requires an explicit ticker scope. Its `--all` flag covers the Massive,
-Finnhub, and IBKR news sources plus IBKR prices; macro and SEC schedules are managed
-separately by the app.
+Finnhub, and IBKR news sources plus IBKR prices. Macro schedules are managed
+separately by the app; SEC filings are not a scheduled source.
 
 ### Seeking Alpha browser collector (optional)
 

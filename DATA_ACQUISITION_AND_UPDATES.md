@@ -305,7 +305,6 @@ recommendation; it does not make every source selectable through one policy:
 | Recommendation membership | SA Alpha Picks extension capture | Current and closed membership have separate coverage; a captured list does not prove article completeness. |
 | Research articles and discussion | SA article-body and comment extension capture | Body and comment outcomes remain separate. This does not include structured company financial pages. |
 | Account holdings and value | IBKR account capture, then local snapshot reads | A successful local holdings read does not initiate broker synchronization or prove current account value. |
-| Original filings and filing-backed evidence | SEC research capture, local reads and opt-in updates | A separate data capability, not a required first step for every financial question. |
 
 Current owners: [catalog metadata](src/data_source_catalog.py),
 [financial routing](src/data_source_routing.py),
@@ -313,8 +312,7 @@ Current owners: [catalog metadata](src/data_source_catalog.py),
 [source jobs](src/service/data_scheduler.py),
 [SA capture operations](src/sa/extension_run_protocol.py),
 [SA extension](extensions/sa_alpha_picks/background.js),
-[account capture](src/portfolio_capture_ibkr.py) and
-[SEC research](src/sec_research/tool_service.py).
+and [account capture](src/portfolio_capture_ibkr.py).
 Adapter presence is not a health check or certification of analytical formulas.
 
 ### Catalog And Settings Expansion Contract
@@ -431,7 +429,6 @@ is still follow-up work.
 | --- | --- | --- |
 | Common financial analysis | UI/HTTP GET is stored-only; tool `auto` may update an explicitly selected/primary FD source within admission | No paid fallback from SA; retained month/observation/read selectors do not claim latest-provider completeness |
 | `get_earnings_impact` | Reads retained release-calendar revisions and local daily prices; no acquisition or calendar schema installation | US exchange-session analysis, not a real-time monitor. Missing release timing, actuals or exact reaction-session prices are explicit gaps. |
-| SEC research: `list_sec_filings`, `get_sec_financial_facts`, `read_sec_filing` | Default `stored`; explicit `auto` / `refresh` can download and persist through identity, path and transport guards | Separate from legacy financial tools; the general permission hook is audit-only, not an interactive authorization engine |
 | General news | Opt-in source schedules, Run now, or the scoped `daily_update` wrapper; source-specific incremental collection | No universal query-triggered catch-up or interval-completeness guarantee |
 | SA articles / comments | Signed-in browser extension captures into local storage; research reads retained captures | Body and comment outcomes are separate. A successful body does not prove comments loaded. |
 | SA company financial tables | Explicit current-tab capture, or opt-in extension financial refresh; `get_sa_company_data` reads saved observations | Per-ticker/statement/view checks, initially every 7 days; no paid fallback or claim that displayed periods are the latest publication. Requires the browser and installed extension. |
@@ -818,7 +815,7 @@ not sliced JSON that loses a source, a gap or a total's scope. These snapshot ID
 detect changed mutable local data; they are **not** immutable historical archives.
 Unchanged retained data can reopen across process restart, but an overwritten
 old article/comment/holding version cannot be reconstructed by its hash. This
-is distinct from immutable SA company-table observations and SEC citations.
+is distinct from immutable SA company-table observations.
 No retained content is deleted by this change, and no news retention policy is
 introduced here. UI/native-host article reads use the same body-quality boundary.
 
@@ -1445,36 +1442,13 @@ Owners: [reuse policy](src/fundamentals/reuse.py),
 [financial tools](src/tools/analysis_tools.py),
 [FD client](data_sources/financial_datasets_client.py).
 
-### SEC Research, Quotes And Browser Captures
+### Financial Research, Quotes And Browser Captures
 
-The optional SEC Settings entry accepts a stock symbol such as `AAPL`; numeric
-CIKs remain an advanced exact identifier, not required user knowledge. GET
-`/sec-research/issuer/resolve?issuer=AAPL` uses only the existing stored official
-ticker map. It does not create a market store or acquire a missing map. An absent,
-failed, unmatched or ambiguous mapping has an explicit result and is never guessed.
-
-The separate **Update company directory** command, POST
-`/sec-research/issuer/refresh`, accepts a ticker and makes at most one governed
-official-map request after the existing write hook, configured SEC identity and
-capture-budget checks. It can install SEC storage, but does not acquire that
-company's filings/facts, enable a schedule or authorize later acquisition. The
-existing general permission hook is still audit-only, not a new interactive
-authorization engine. Company refresh/resume remains a separate explicit action.
-Storage/quota and schedule details are collapsed administration, not mandatory
-company-research input. Previously retained citation endpoints are unchanged.
-
-Owners: [SEC routes](src/api/routes/sec_research.py),
-[optional Settings entry](apps/arkscope-web/src/settings/SecResearchPanel.tsx),
-[issuer command/read tests](tests/test_sec_research_issuer_routes.py).
-
-SEC research's explicit `auto` mode uses a **24-hour** recency check for issuer
-mapping and full refresh receipts, and retries pending receipt coverage. This is
-an application policy, not an SEC publication guarantee. Already captured filing
-documents may be reused without this age test. Pinned captures/fact selections
-and continuation cursors remain local; `refresh` is invalid for those pinned
-reads. See the [tool service](src/sec_research/tool_service.py) and
-[SEC operations](docs/design/SEC_RESEARCH_OPERATIONS.md).
-
+Company research uses stored financial tables and the available provider analyses.
+Settings has no SEC filing reader, issuer refresh or scheduled filing capture.
+Old research conversations still open; structured filing citations are not displayed.
+Retirement does not delete files or modify archived research. See the
+[retirement notes](docs/design/SEC_RESEARCH_OPERATIONS.md).
 Quotes default to a **60-second** requested age tolerance. `market_data_type`,
 `price_basis`, provider trade time and local receipt time remain separate.
 Previous close and stored bars are historical; delayed/frozen feeds are not live.
@@ -1491,7 +1465,7 @@ The existing `refresh_sa_alpha_picks` tool returns local state and an extension
 refresh hint; it does not start browser capture. The extension already owns
 manual operations and opt-in Chrome alarms for Alpha Picks and market news,
 using separate `alphaPicksAutoSyncEnabled` / `marketNewsAutoSyncEnabled` settings.
-These are not entries in the ten-source API scheduler below. Future unified
+These are not entries in the API scheduler below. Future unified
 Settings must respect that owner rather than start a second competing collector.
 Browser/session and native-host availability remain prerequisites, and an alarm
 does not establish successful capture or uninterrupted unattended service.
@@ -1502,13 +1476,12 @@ for the Open-position-first direction and its remaining implementation limits.
 ## Scheduled And Manual Collection
 
 [`SOURCES`](src/service/data_scheduler.py) is the executable interval authority.
-All ten data-source schedules default to **disabled**. Settings may override
+All nine data-source schedules default to **disabled**. Settings may override
 `schedule.<source>.enabled` and `schedule.<source>.interval_minutes` independently;
 manual execution does not require enabling the recurring schedule.
 
 | Source ID | Default interval (minutes) |
 | --- | --- |
-| `sec_research_filings` | 1440 |
 | `polygon_news` (Massive) | 60 |
 | `finnhub_news` | 60 |
 | `ibkr_news` | 120 |

@@ -16,7 +16,6 @@ const CONTROL_TARGETS: Record<DataCatalogControl, SettingsLocationId> = {
   sa_extension: "sa_extension_health",
   connections: "provider_connections",
   price_coverage: "trading_day_coverage",
-  sec_research: "sec_structured_storage",
 };
 
 const CONTROL_ICONS = {
@@ -26,7 +25,6 @@ const CONTROL_ICONS = {
   sa_extension: Plug,
   connections: Plug,
   price_coverage: Database,
-  sec_research: Database,
 };
 
 function catalogProviderName(provider: string, t: SettingsT): string {
@@ -86,7 +84,6 @@ function controlLabel(control: DataCatalogControl, t: SettingsT): string {
     case "sa_extension": return t(($) => $.dataSources.catalog.controls.sa_extension);
     case "connections": return t(($) => $.dataSources.catalog.controls.connections);
     case "price_coverage": return t(($) => $.dataSources.catalog.controls.price_coverage);
-    case "sec_research": return t(($) => $.dataSources.catalog.controls.sec_research);
   }
 }
 

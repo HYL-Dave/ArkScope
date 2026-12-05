@@ -181,7 +181,6 @@ describe("DataSourceCatalogSection", () => {
     ["sa_extension", "sa_extension_health"],
     ["connections", "provider_connections"],
     ["price_coverage", "trading_day_coverage"],
-    ["sec_research", "sec_structured_storage"],
   ] as const)("navigates %s to the existing %s owner", async (control, destination) => {
     state.categories[0].sources = [source("sec_edgar", { controls: [control] })];
     await render();

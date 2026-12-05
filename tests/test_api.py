@@ -167,7 +167,7 @@ def test_local_runtime_lifespan_starts_scheduler_and_enumerates_routes(
 ):
     observed = _run_local_runtime_lifespan(monkeypatch, tmp_path)
 
-    assert len(observed["routes"]) == 251
+    assert len(observed["routes"]) == 240
     assert {
         f"{method}\t/sa/article-review{path}\tsrc.api.routes.sa_article_review\t{name}"
         for method, path, name in (
@@ -241,28 +241,6 @@ def test_local_runtime_lifespan_starts_scheduler_and_enumerates_routes(
         "src.api.routes.market_data\tprice_repair_operation",
         "POST\t/market-data/price-repair/{repair_id}/resume\t"
         "src.api.routes.market_data\tresume_price_repair",
-        "GET\t/sec-research/{cik}\t"
-        "src.api.routes.sec_research\tstored_status",
-        "GET\t/sec-research/issuer/resolve\t"
-        "src.api.routes.sec_research\tresolve_issuer",
-        "POST\t/sec-research/issuer/refresh\t"
-        "src.api.routes.sec_research\trefresh_issuer_directory",
-        "POST\t/sec-research/{cik}/refresh\t"
-        "src.api.routes.sec_research\trefresh",
-        "GET\t/sec-research/config\t"
-        "src.api.routes.sec_research\tget_config",
-        "GET\t/sec-research/schedule-status\t"
-        "src.api.routes.sec_research\tschedule_status",
-        "PUT\t/sec-research/config\t"
-        "src.api.routes.sec_research\tput_config",
-        "GET\t/sec-research/{cik}/filings\t"
-        "src.api.routes.sec_research\tstored_filings",
-        "GET\t/sec-research/{cik}/filing-forms\t"
-        "src.api.routes.sec_research\tstored_filing_forms",
-        "GET\t/sec-research/{cik}/facts\t"
-        "src.api.routes.sec_research\tstored_facts",
-        "GET\t/sec-research/citation\t"
-        "src.api.routes.sec_research\tstored_citation",
     }.issubset(observed["routes"])
     assert observed["active_owners"] == {
         "data-scheduler",
@@ -510,7 +488,7 @@ class TestHealth:
         assert r.status_code == 200
         data = r.json()
         assert data["status"] == "ok"
-        assert data["tools_registered"] == 60
+        assert data["tools_registered"] == 57
         assert data["data_sources"] == {
             "news_tickers": 2,
             "price_tickers": 2,
@@ -653,15 +631,9 @@ class TestFundamentalsEndpoints:
         assert data["market_cap"] is None
         assert data["pe_ratio"] is None
 
-    def test_old_sec_route_absent_and_new_catalog_is_live(self, client, tmp_path, monkeypatch):
-        r = client.get("/sec/NVDA")
-        assert r.status_code == 404
-        from src.tools.registry import create_default_registry
-        from tests.test_sec_research_tool_adapters import tool_fixture, wire, CIK
-        fixture = tool_fixture.__wrapped__(tmp_path)
-        wire(monkeypatch, fixture.service)
-        result = create_default_registry().get("list_sec_filings").function(issuer=CIK, freshness="auto")
-        assert len(result["data"]) == 2
+    def test_filing_routes_are_absent(self, client):
+        for path in ("/sec/QXFIX", "/sec-research/citation", "/sec-research/issuer/resolve"):
+            assert client.get(path).status_code == 404
 
 
 # ============================================================

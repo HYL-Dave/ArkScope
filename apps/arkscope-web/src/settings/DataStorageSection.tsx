@@ -39,7 +39,6 @@ import {
 } from "./settingsReadCache";
 import { SettingsSubsectionAnchor } from "./SettingsSectionAnchor";
 import { PriceCoverageRepair } from "./PriceCoverageRepair";
-import { SecResearchPanel } from "./SecResearchPanel";
 import { FinancialCoverageSection } from "./FinancialCoverageSection";
 
 export function shortTs(iso: string | null | undefined): string {
@@ -148,9 +147,6 @@ export function DataStorageSection({
           developerMode={developerMode}
           settingsReadCache={settingsReadCache}
         />
-      </SettingsSubsectionAnchor>
-      <SettingsSubsectionAnchor id="sec_structured_storage">
-        <SecResearchPanel />
       </SettingsSubsectionAnchor>
     </div>
   );

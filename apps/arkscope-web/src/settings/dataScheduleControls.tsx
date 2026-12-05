@@ -150,10 +150,7 @@ export function useDataScheduleControls(
     scheduleRef.current = next;
     setSchedule(next);
     for (const candidate of invalidationCandidates(previous, next)) {
-      // SEC owns local status/capacity reads; completion must not invalidate pins.
-      if (candidate.source !== "sec_research_filings") {
-        settingsReadCache.invalidateDataSource(candidate.source, candidate.writeTarget);
-      }
+      settingsReadCache.invalidateDataSource(candidate.source, candidate.writeTarget);
     }
     const lifecycleChanged = dataSourceScheduleLifecycleChanged(previous, next);
     if (lifecycleChanged) setLifecycleVersion((value) => value + 1);

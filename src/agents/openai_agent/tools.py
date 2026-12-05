@@ -543,24 +543,6 @@ def create_openai_tools(dal: "DataAccessLayer") -> List:
         from src.fundamentals.tool_results import apply_financial_result_budget
         return apply_financial_result_budget(_serialize_result(result, "get_fundamentals_analysis"), dal)
 
-    def sec_function_tool(public):
-        from functools import wraps
-        from inspect import signature
-        from src.sec_research.tool_execution import invoke_sec_tool
-        parameters = signature(public)
-
-        @wraps(public)
-        async def invoke(*args, **kwargs):
-            arguments = parameters.bind(*args, **kwargs)
-            arguments.apply_defaults()
-            result = await invoke_sec_tool(public.__name__, dict(arguments.arguments))
-            return _serialize_result(result, public.__name__)
-
-        invoke.__name__ = "tool_" + public.__name__
-        return function_tool(invoke)
-
-    from src.tools.sec_research_tools import list_sec_filings, get_sec_financial_facts, read_sec_filing
-
     @function_tool
     def tool_get_insider_trades(
         ticker: str,
@@ -1320,9 +1302,6 @@ def create_openai_tools(dal: "DataAccessLayer") -> List:
         tool_detect_news_volume_anomaly,
         tool_detect_event_chains,
         tool_get_fundamentals_analysis,
-        sec_function_tool(list_sec_filings),
-        sec_function_tool(get_sec_financial_facts),
-        sec_function_tool(read_sec_filing),
         tool_get_insider_trades,
         tool_get_watchlist_overview,
         tool_get_morning_brief,

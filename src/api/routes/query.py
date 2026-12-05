@@ -507,25 +507,7 @@ async def query_agent_stream(
     persist = valid_thread_id(request.thread_id)
 
     async def event_generator():
-        from src.sec_research.capture_lock import ResearchPublication
-
-        with ResearchPublication() as publication:
-            events = protected_event_generator()
-            try:
-                while True:
-                    with publication.activate():
-                        try:
-                            event = await anext(events)
-                        except StopAsyncIteration:
-                            break
-                    yield event
-            finally:
-                with publication.activate():
-                    await events.aclose()
-
-    async def protected_event_generator():
         import time as _time
-        from src.sec_research.capture_lock import citation_publication
 
         # Multi-turn (C-2c): prior thread turns seed the agent. Fetch BEFORE
         # persisting this turn's user message so it isn't duplicated. full_thread
@@ -568,10 +550,6 @@ async def query_agent_stream(
                     stream = protect_events(stream, guard=guard)
 
                 async for event in stream:
-                    # The outer publication owner retains any new reference
-                    # before it can escape via SSE, including transient runs.
-                    with citation_publication(event=event.data):
-                        pass
                     etype = getattr(event.type, "value", event.type)
                     if etype == "error":
                         event.data = {

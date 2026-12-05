@@ -354,11 +354,6 @@ export function scheduleSourceCopy(
       label: t(($) => $.dataSources.schedule.sources.finnhubIpo.label),
       description: t(($) => $.dataSources.schedule.sources.finnhubIpo.description),
     };
-    case "sec_research_filings":
-      return {
-        label: t(($) => $.dataSources.schedule.sources.secResearch.label),
-        description: t(($) => $.dataSources.schedule.sources.secResearch.description),
-      };
     case "polygon_news":
       return {
         label: t(($) => $.dataSources.schedule.sources.polygonNews.label),

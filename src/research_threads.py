@@ -397,9 +397,7 @@ class ResearchThreadStore:
         personalization: Optional[dict] = None,
         now: Optional[str] = None,
     ) -> ResearchMessage:
-        from src.sec_research.capture_lock import citation_publication
-
-        with citation_publication(tool_calls=tool_calls), self._write_lock, self._connect() as conn:
+        with self._write_lock, self._connect() as conn:
             message = self._append_message_on_connection(
                 conn,
                 thread_id=thread_id,

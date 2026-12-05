@@ -155,7 +155,6 @@ describe("settings workspace registry", () => {
       { id: "source_schedules", parent: "data_sources" },
       { id: "security_lifecycle", parent: "data_storage" },
       { id: "trading_day_coverage", parent: "data_storage" },
-      { id: "sec_structured_storage", parent: "data_storage" },
     ]);
     expect(settingsSubsectionsFor("data_sources").map((item) => item.id)).toEqual([
       "data_source_catalog",

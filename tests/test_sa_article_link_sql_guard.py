@@ -692,9 +692,9 @@ def _closed_single_statement(sql):
 _REVIEWED = {
     # Tuple-returning _fresh_statements/_v1_migration_statements: calibration
     # CREATE/ALTER and fixed calibration-table INSERT/UPDATE only.
-    # Removing the model investigator's shutdown changes the caller module, not the calibration SQL.
+    # Removing the SEC router changes the caller module, not its lifespan call or calibration SQL.
     "src.investor_profile_calibration_schema.migrate_calibration_schema": {
-        "ecfa3927ae1506c121d49f416e12dd73eca5310a1ee7aff54abff829b25e65a7",
+        "52c34cd5cd0227cc60882f7a1978aabf308f5b2395821ad385f2983d66f13a30",
     },
     # Three local list_* callers build SELECTs. Exact callers and their
     # modules are inputs; an additional SQL caller is not accepted.
@@ -729,27 +729,6 @@ _REVIEWED = {
     # splitting preserves trigger bodies; no new link DML or runtime SQL input.
     "src.sa_capture_store._initialize_empty_store": {
         "29c5dd12c798afc54c8099c0c3252808e0ea9cc0b3236bb431db2fd991ccf90d",
-    },
-    # Every probe has EXPLAIN. Removing the old controller.start call changes two ambiguous AST inputs here and in _drop_owned.
-    "src.sec_research.maintenance._dependencies": {
-        "1acebb65af64a5063dd9f1eb1f328e44cd5e8911b5a79b0b562f4a7ad58a1ad3",
-    },
-    # Recreates schema._DDL["sec_research_objects_no_delete"][2]: RAISE
-    # trigger only. Its separately imported schema is an explicit input.
-    "src.sec_research.maintenance._delete_registered": {
-        "045d09c49ab9f3340cce459460a9d8835b84a442d8b5512d6c1b56068435d720",
-    },
-    # _DDL finite table/index map and generated RAISE triggers.
-    "src.sec_research.schema.install": {
-        "54425a28c92591a60b9eb50dc82ae30b7c814663a6c36887b97428764d6b010c",
-    },
-    # Fixed DROP INDEX/TABLE/TRIGGER roots; not INSERT/UPDATE/DELETE/REPLACE.
-    "src.sec_research.schema_admin._drop_owned": {
-        "999207029b8af05c9400a006638a2280b02cc57ef5d3621e0ee8092e72a457fb",
-    },
-    # Installs the same imported, finite SEC _DDL map as schema.install.
-    "src.sec_research.schema_admin.apply_schema_reset": {
-        "a4793e900adf6c627bdbcd07de7dff424ae22e0fa823e88f672e1f6a75a0e6a7",
     },
     # Five callers: market, profile and V1/V2/V3 profile schema maps.
     # All are local CREATE maps; PROFILE_TRIGGER_SQL only SELECT RAISE.
@@ -818,11 +797,6 @@ def _review_digest(source, scope, proof):
     # merely the text of "execute(sql)". These hashes do not exempt other sinks.
     for module in modules:
         proof.add(("dependency_module", module, source.module_hashes[module]))
-    if scope.name in {
-        "src.sec_research.maintenance._delete_registered",
-        "src.sec_research.schema_admin.apply_schema_reset",
-    }:
-        proof.add(("ddl_input", source.module_hashes.get("src.sec_research.schema")))
     if scope.name == "src.tools.sa_digest_tools._query_comments_local":
         proof.add(("cte_fragments", source.module_hashes.get("src.sa.comment_time_read")))
     return sha256(repr(sorted(proof, key=repr)).encode()).hexdigest()
@@ -1391,12 +1365,12 @@ def source_inventory():
 @pytest.mark.parametrize(("mutation", "symbol"), [
     ("app_records_caller", "AppRecordsLocalStore._exec_insert"),
     ("market_caller", "_canonicalize_table_tickers"),
-    ("sec_research_domain", "Store.publish"),
-    ("explain_removed", "maintenance._dependencies"),
+    ("market_domain", "_canonicalize_table_tickers"),
+    ("explain_removed", "_compiled_statements_access_component"),
     ("query_wrapper", "fundamentals.coverage._rows"),
     ("unknown_wrapper", "tools.sa_digest_tools._fetch_dicts_local"),
     ("schema_caller", "security_lifecycle_schema._execute_schema"),
-    ("schema_dependency", "sec_research.maintenance._delete_registered"),
+    ("schema_dependency", "sa.article_review_schema.install_review_schema"),
     ("macro_caller", "MacroCalendarLocalStore._list_query"),
     ("news_feed_caller", "SqliteBackend.query_news_feed"),
     ("news_feed_statement", "SqliteBackend.query_news_feed"),
@@ -1414,14 +1388,15 @@ def test_actual_source_domain_and_caller_expansions_are_rejected(tmp_path, sourc
         (root / "new_caller.py").write_text(
             'from src.market_data_admin import _canonicalize_table_tickers\n'
             'def write(conn):\n    _canonicalize_table_tickers(conn, "sa_pick_article_links")\n')
-    elif mutation == "sec_research_domain":
-        path = root / "sec_research/store.py"
+    elif mutation == "market_domain":
+        path = root / "market_data_admin.py"
         before = path.read_text()
-        old = '"sec_research_filings" if kind == "catalog" else "sec_research_facts"'
-        assert old in before
-        path.write_text(before.replace(old, '"sa_pick_article_links" if kind == "catalog" else "sec_research_facts"'))
+        start = "def _canonicalize_table_tickers(conn, table: str) -> int:"
+        assert before.count(start) == 1
+        # A table name no longer constrained by the reviewed caller set.
+        path.write_text(before.replace(start, start + '\n    table = conn.fixture_table_name()'))
     elif mutation == "explain_removed":
-        path = root / "sec_research/maintenance.py"
+        path = root / "investor_profile_calibration_schema.py"
         before = path.read_text()
         assert "EXPLAIN DELETE FROM" in before
         path.write_text(before.replace("EXPLAIN ", ""))
@@ -1434,9 +1409,8 @@ def test_actual_source_domain_and_caller_expansions_are_rejected(tmp_path, sourc
             'from src.security_lifecycle_schema import _execute_schema\n'
             'def write(conn, statements):\n    _execute_schema(conn, statements, {})\n')
     elif mutation == "schema_dependency":
-        path = root / "sec_research/schema.py"
-        path.write_text(path.read_text() + '\n_DDL["sec_research_objects_no_delete"] = '
-                        '("trigger", "sec_research_objects", "DELETE FROM sa_pick_article_links")\n')
+        path = root / "sa/article_review_schema.py"
+        path.write_text(path.read_text() + '\n_DDL["fixture"] = "CREATE TABLE fixture (id INTEGER)"\n')
     elif mutation == "macro_caller":
         (root / "new_caller.py").write_text(
             'def write(store, conn, sql):\n    store._list_query(conn, sql, [])\n')

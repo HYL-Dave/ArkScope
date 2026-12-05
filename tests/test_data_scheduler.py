@@ -22,7 +22,6 @@ from src.service.job_runs_store import JobRunsLocalStore as _REAL_JOB_RUNS_LOCAL
 _NOW = datetime(2026, 6, 11, 12, 0, tzinfo=timezone.utc)
 _REAL_RESOLVE_PRICE_SCOPE = ds._resolve_price_scope
 ACTIVE_SOURCE_IDS = {
-    "sec_research_filings",
     "polygon_news",
     "finnhub_news",
     "ibkr_news",
@@ -150,15 +149,11 @@ def test_sec_schedule_disabled_even_with_old_enabled_key(hermetic, monkeypatch, 
             create_profile_schema(conn)
             seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
     hermetic.set_setting("schedule.sec_corporate_actions.enabled", "true")
-    assert "sec_research_filings" in ds.SOURCES, "new default-disabled source absent"
-    cfg = ds.source_config("sec_research_filings")
-    assert cfg["enabled"] is False and cfg["interval_minutes"] == 1440
+    hermetic.set_setting("schedule.sec_research_filings.enabled", "true")
+    assert "sec_research_filings" not in ds.SOURCES
     calls = []
     ds.tick_once(now=_NOW, fire=calls.append)
     assert calls == []
-    assert ds.SOURCES["sec_research_filings"].writes_market_db is True
-    assert ds.SOURCES["sec_research_filings"].universe_tickers is False
-
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_deleted_sec_source_is_absent_from_configuration(hermetic, journal_installed):

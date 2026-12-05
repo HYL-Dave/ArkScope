@@ -7,7 +7,7 @@
 // (sse.ts) — the reducer must tolerate an under-populated frame.data.
 // ============================================================================
 
-import type { PersonalizationTrace, SecCitationTrace } from "./api";
+import type { PersonalizationTrace } from "./api";
 import type { SSEFrame } from "./sse";
 
 export const RESEARCH_DISCONNECT_ERROR_CODE = "run_interrupted" as const;
@@ -19,7 +19,8 @@ export type Provider = "anthropic" | "openai" | string; // string: unknown-provi
 // NEVER from done.tools_used (which is list(set(...)) — deduped & unordered).
 // Wire keys map IN: tool_start.input->input, tool_end.summary->result_preview,
 // tool_end.chars->chars. The wire key `summary` is NEVER a state field.
-export interface ToolTraceRow extends SecCitationTrace {
+export interface ToolTraceRow {
+  call_id?: string;
   kind: "tool";
   name: string;
   input?: unknown; // start input, or retained end-only input
@@ -34,7 +35,8 @@ export interface ThinkingTraceRow {
 export type TraceRow = ToolTraceRow | ThinkingTraceRow;
 
 // ---- Finalized message tool_calls projection (spec §6a; `input`, not `params`)
-export interface ToolCall extends SecCitationTrace {
+export interface ToolCall {
+  call_id?: string;
   name: string;
   input?: unknown;
   result_preview?: string; // tool preview when emitted; undefined for still-open rows
@@ -311,8 +313,6 @@ function onFrame(state: State, a: Extract<Action, { kind: "frame" }>): State {
         row.result_preview = data.summary;
         row.chars = data.chars;
         row.done = true;
-        if ("sec_citations" in data) row.sec_citations = structuredClone(data.sec_citations);
-        if ("sec_citation_gaps" in data) row.sec_citation_gaps = [...data.sec_citation_gaps];
       }
       if (idx < 0) trace.push(row);
       else trace[idx] = row;
@@ -343,13 +343,6 @@ function onAbort(state: State, action: Extract<Action, { kind: "abort" }>): Stat
   if (state.pending === null) return state; // no-op: abort after a terminal
   if (action.runId && state.pending.runId !== action.runId) return state;
   const p = state.pending;
-  if (p.trace.some((row) => row.kind === "tool" && (row.sec_citations !== undefined || row.sec_citation_gaps !== undefined))) {
-    const ts = action.ts ?? p.startedAt;
-    // Local abort also covers lost polling, so do not assert a server outcome.
-    return commit(state, p, terminalMsg(p, p.interimText, ts, {
-      synthesized: true, errorCode: RESEARCH_DISCONNECT_ERROR_CODE, errorDetail: null,
-    }), "aborted", ts);
-  }
   // Drop the in-flight assistant turn; the user message was committed at submit.
   return { ...state, pending: null, terminal: "aborted" };
 }

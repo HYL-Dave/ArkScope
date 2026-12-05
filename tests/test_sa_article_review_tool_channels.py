@@ -8,7 +8,7 @@ import pytest
 from src.tools.backends.sa_capture_backend import SACaptureBackend
 from src.tools.data_access import DataAccessLayer
 from tests.test_freshness_tool_channels import invoke
-from tests.test_sec_research_tool_adapters import unwrap
+from tests.support.tool_output import unwrap
 from tests.test_sa_article_review_readers import batch_case, private_config, make_research_case
 
 
@@ -95,7 +95,7 @@ def test_review_tools_export_readonly_schemas_and_reducers():
     registry = create_default_registry()
     assert set(TOOLS) <= {t.name for t in registry.list_all()}
     assert set(TOOLS) <= chatgpt == claude
-    assert len(chatgpt) == 31
+    assert len(chatgpt) == 28
     assert set(TOOLS) <= RETAINED_READ_TOOLS
     forbidden = {"start_sa_article_review", "apply_sa_article_review", "cancel_sa_article_review",
                  "resume_sa_article_review", "get_sa_article_review_start"}

@@ -2,7 +2,7 @@
 
 **Updated**: 2026-10-22
 **Status**: CANONICAL current registry authority
-**Live registry**: 60 tools; agent bridges add `delegate_to_subagent` for 61
+**Live registry**: 57 tools; agent bridges add `delegate_to_subagent` for 58
 
 This document describes the current `ToolRegistry`, not removed implementations
 or possible future products. Historical catalog versions remain recoverable from
@@ -31,7 +31,7 @@ python -c "from src.tools.registry import create_default_registry; r=create_defa
 
 ## 1. Live registry
 
-### 1.1 All 60 tools
+### 1.1 All 57 tools
 
 | Tool | Category | Parameters | Current role |
 |---|---|---|---|
@@ -59,9 +59,6 @@ python -c "from src.tools.registry import create_default_registry; r=create_defa
 | `calculate_peer_statistics` | calculation | values*, target_value? | pure caller-supplied peer statistics |
 | `calculate_weighted_scenarios` | calculation | values*, weights*, labels?, current_price? | pure caller-supplied scenario weighting |
 | `get_fundamentals_analysis` | analysis | ticker*, source?, period?, freshness?, max_age_seconds?, other selectors | selected Seeking Alpha or Financial Datasets observations and explicit gaps; stored reads do not acquire |
-| `list_sec_filings` | analysis | issuer*, forms?, filed_from?, filed_to?, include_amendments?, cursor?, limit?, freshness? | receipt-bound whole filing observations with full sources |
-| `get_sec_financial_facts` | analysis | issuer*, metrics?, concepts?, fact_ids?, accession?, as_of?, period?, start?, end?, revisions?, cursor?, limit?, freshness? | exact decimal facts, revisions and immutable source provenance |
-| `read_sec_filing` | analysis | filing_id*, document_id?, section_id?, query?, capture_id?, cursor?, max_chars?, freshness? | stored document indexes and whole cited UTF-8 passages |
 | `get_insider_trades` | analysis | ticker*, limit? | recent SEC Form 4 non-derivative transactions; registered for the native OpenAI and Anthropic API tools, not the ChatGPT or Claude Code subscription allowlists |
 | `get_watchlist_overview` | analysis | none | watchlist price and raw-news overview |
 | `get_morning_brief` | analysis | none | deterministic raw-news activity brief |
@@ -107,7 +104,7 @@ its portable Python-analysis level does not imply terminal or workspace access.
 ### 1.2 Evidence boundaries
 
 - Article detail, comment focus and holdings now join both internal OAuth
-  research allowlists (31 each), in addition to native API adapters. The two
+  research allowlists (28 each), in addition to native API adapters. The two
   research/summarizer subagents can discover articles via `get_sa_feed` and
   follow full text/comment continuations. This is not external MCP hosting.
   Retained pages are whole JSON or actionable budget failures. Article and
@@ -160,11 +157,6 @@ its portable Python-analysis level does not imply terminal or workspace access.
 - Lifecycle tools read the local market/profile stores only. They expose
   observation and review evidence but never search the web, write state, or
   apply an action proposal.
-- The three SEC research tools default to `freshness="stored"`. Explicit
-  `auto`/`refresh` can acquire, install and write; model-supplied arguments are
-  not user consent. The legacy SEC financial-mapping path is separate and still
-  fetches automatically. The stored default does not change Settings refresh
-  or schedules.
 - Use [the common financial read](../../src/tools/analysis_tools.py) for Seeking
   Alpha or Financial Datasets statements. `freshness="stored"` does not acquire;
   a fiscal period is not the time the observation was captured. Read the source,

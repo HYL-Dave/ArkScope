@@ -141,7 +141,7 @@ def test_forecast_mean_cannot_silently_exceed_its_displayed_bounds():
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_all_datasets_persist_and_reopen_across_four_channels(local, dataset, channel, monkeypatch):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
     from src.sa_native_host import handle_message
 
     dal, db = local

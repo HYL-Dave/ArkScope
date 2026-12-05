@@ -13,7 +13,7 @@ from src.sa.company_store import save_capture
 from tests.financial_read_fixtures import financial_local, sa_payload
 from tests.test_common_financial_read import read, route, SA
 from tests.test_freshness_tool_channels import invoke
-from tests.test_sec_research_tool_adapters import unwrap
+from tests.support.tool_output import unwrap
 
 
 @pytest.mark.parametrize("wrapped", [False, True])

@@ -6,7 +6,7 @@ required_params: [ticker]
 aliases: [comps, comp]
 category: financial-analysis
 data_sources:
-  required: [get_fundamentals_analysis, calculate_peer_statistics, calculate_implied_valuation, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  required: [get_fundamentals_analysis, calculate_peer_statistics, calculate_implied_valuation]
   optional: [get_sa_company_data]
 output: report
 ---
@@ -22,7 +22,7 @@ and comparing valuation multiples to determine relative value.
 
 1. **get_fundamentals_analysis** — Read the same period, currency and statement basis for each company.
 2. **get_sa_company_data** — Read a captured peer table when available; distinguish provider-selected peers from your own selection.
-3. **list_sec_filings + read_sec_filing** — Recent 10-K/10-Q for segment data and guidance
+3. Use source-labelled provider analysis when available; identify unsupported claims.
 4. **calculate_peer_statistics** — Auditable peer aggregates and outlier flags
 5. **calculate_implied_valuation** — Explicit multiple-to-value calculations
 
@@ -92,12 +92,7 @@ and comparing valuation multiples to determine relative value.
 
 AFTER ANALYSIS: Save as a research report using save_report() with report_type="comps_analysis".
 
-SEC EVIDENCE:
-- Call list_sec_filings(issuer="{ticker}") to select observed filing IDs, then
-  read_sec_filing(filing_id=...) for document indexes and complete cited passages.
-- Use get_sec_financial_facts(issuer="{ticker}") for exact decimal observations;
-  preserve units, periods, revisions, source hashes, and provenance.
-- Keep the same filters, limit, and max_chars on cursor continuation. Stored or
-  pinned reads acquire nothing; freshness="refresh" cannot replace a pin.
-- Report status, gaps, coverage, and whole-record size gaps. Missing required SEC
-  tools or unavailable evidence is a research gap, not an empty successful result.
+FINANCIAL EVIDENCE:
+- Report the source, fiscal period and units of stored financial tables.
+- Attribute interpretations to the provider's analysis, not the underlying filing.
+- Missing figures or commentary are gaps. Do not silently acquire a replacement.

@@ -47,7 +47,7 @@ def test_catalog_inspection_never_opens_stores_or_providers(catalog_client):
     before_env = dict(os.environ)
     result = catalog(client)
     assert result["scope"] == "current_integrations_and_candidates"
-    assert len(result["categories"]) == 12
+    assert len(result["categories"]) == 11
     assert "earnings_estimates" in {row["id"] for row in result["categories"]}
     assert not list(root.iterdir())
     assert dict(os.environ) == before_env
@@ -112,7 +112,7 @@ def test_every_app_schedule_is_accounted_for_without_inventing_sa_jobs(catalog_c
 
 def test_catalog_is_a_description_not_an_account_probe(catalog_client):
     rows = by_category(catalog_client[0])
-    assert len(rows) == 12
+    assert len(rows) == 11 and "filings" not in rows
     for entries in rows.values():
         assert len({row["provider"] for row in entries}) == len(entries)
         for row in entries:

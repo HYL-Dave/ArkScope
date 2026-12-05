@@ -139,7 +139,9 @@ class _ToolDef:
     result_policy = PUBLIC_JSON
     name = "get_price_change"
     description = "Get price change."
-    parameters = []
+    from src.tools.registry import ToolParameter
+    parameters = [ToolParameter("ticker", "string", "Symbol"),
+                  ToolParameter("days", "integer", "Period", required=False, default=7)]
     requires_dal = True
 
     @staticmethod
@@ -148,13 +150,8 @@ class _ToolDef:
 
 
 class _Registry:
-    def __init__(self):
-        from src.tools.registry import ToolRegistry
-        self.sec = ToolRegistry()
-        self.sec._register_sec_research_tools()
-
     def get(self, name):
-        return _ToolDef() if name == "get_price_change" else self.sec.get(name)
+        return _ToolDef() if name == "get_price_change" else None
 
 
 class _VerboseToolDef:
@@ -175,7 +172,7 @@ class _VerboseToolDef:
 
 class _VerboseRegistry(_Registry):
     def get(self, name):
-        return _VerboseToolDef() if name == "get_price_change" else self.sec.get(name)
+        return _VerboseToolDef() if name == "get_price_change" else None
 
 
 class _SlowNewsBriefToolDef:
@@ -193,7 +190,7 @@ class _SlowNewsBriefToolDef:
 
 class _SlowNewsRegistry(_Registry):
     def get(self, name):
-        return _SlowNewsBriefToolDef() if name == "get_news_brief" else self.sec.get(name)
+        return _SlowNewsBriefToolDef() if name == "get_news_brief" else None
 
 
 def _run(coro):
@@ -1274,14 +1271,13 @@ def test_stream_llm_outgoing_registry_tools_explicitly_keep_optional_parameters(
     events, client, invocations = _run_function_stream(monkeypatch, [_completed_event()])
 
     tools = {tool["name"]: tool for tool in client.responses.calls[0]["tools"]}
-    assert set(tools) == {"get_price_change", "list_sec_filings", "get_sec_financial_facts", "read_sec_filing"}
-    for name in ("list_sec_filings", "get_sec_financial_facts"):
-        parameters = tools[name]["parameters"]
-        assert parameters["required"] == ["issuer"]
-        assert parameters["properties"]["issuer"]["type"] == "string"
-        assert parameters["properties"]["cursor"]["type"] == "string"
-        assert "cursor" not in parameters["required"]
-        assert parameters["additionalProperties"] is False
+    assert set(tools) == {"get_price_change"}
+    parameters = tools["get_price_change"]["parameters"]
+    assert parameters["required"] == ["ticker"]
+    assert parameters["properties"]["ticker"]["type"] == "string"
+    assert parameters["properties"]["days"]["type"] == "integer"
+    assert "days" not in parameters["required"]
+    assert parameters["additionalProperties"] is False
     assert all(tool.get("strict") is False for tool in tools.values())
     assert invocations == []
     assert events[-1].type == EventType.done
@@ -1299,7 +1295,7 @@ def test_stream_llm_off_allowlist_tool_errors_without_calling_registry(monkeypat
         def get(self, name):
             if name == "delete_files":  # pragma: no cover - allowlist veto should fire first
                 raise AssertionError("off-allowlist tool must not be looked up")
-            return self.sec.get(name)
+            return None
 
     d = OpenAIChatGPTOAuthDriver(credential=_Cred(7), token_store=_TokStore(), registry=BoomRegistry(), dal=object())
     events = _run(_collect(d.stream_llm(_req())))

@@ -177,7 +177,7 @@ def test_all_read_channels_preserve_unresolved_pair_status_without_writes(batch_
     from src.tools.backends.sa_capture_backend import SACaptureBackend
     from src.tools.data_access import DataAccessLayer
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     conn, store, _, original, _ = batch_case
     target = original.targets[0]

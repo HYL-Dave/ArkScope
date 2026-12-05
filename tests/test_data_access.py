@@ -265,19 +265,13 @@ class TestFundamentals:
 # ============================================================
 
 class TestSECFilings:
-    def test_old_sec_dal_absent_and_new_catalog_is_live(self, dal, tmp_path, monkeypatch):
+    def test_filing_reader_is_not_a_data_access_capability(self, dal):
         from src.tools.backends import DataBackend
         from src.tools.backends.local_capabilities import LocalDataCapabilities
         from src.tools.backends.local_market_backend import LocalMarketBackend
-        from src.tools.registry import create_default_registry
-        from tests.test_sec_research_tool_adapters import tool_fixture, wire, CIK
         assert not hasattr(dal, "get_sec_filings")
         for owner in (DataBackend, LocalDataCapabilities, LocalMarketBackend):
             assert not hasattr(owner, "query_sec_filings")
-        fixture = tool_fixture.__wrapped__(tmp_path)
-        wire(monkeypatch, fixture.service)
-        result = create_default_registry().get("list_sec_filings").function(issuer=CIK, freshness="auto")
-        assert len(result["data"]) == 2
 
 
 # ============================================================

@@ -70,7 +70,7 @@ points as well as imports before moving a module or declaring it unused.
 | B | Scheduled/background lifecycle scanning, SEC evidence collection (including fallback), manual evidence uploads and investigation installation tools. | Operator-initiated market checks, approval, stopping/restoring tracking and execution of human-authorized actions. Keep old SEC cases as read-only history, without pending work or future recheck dates. |
 | C | The dedicated model-driven web investigator and its dispatch endpoints. | Stored evidence and ordinary research. An unapplied automatic approval can be cancelled, but requires a new market check and an explicit human confirmation to change tracking. Unsupported or conflicting market evidence remains unresolved. |
 | D | AI declarations outside the subscription allowlists, including the Form 4 insider-trades tool. Do not merge its abandoned repair. | App callers, evidence packets and stored results. Show the exact tool names to the operator before merging. |
-| E | The built-in SEC acquisition/reading surface, schedules and maintenance commands (option B). | Historical citations must reopen the exact stored evidence offline, without a fetch. |
+| E | The built-in SEC acquisition/reading surface, schedules and maintenance commands (option B). | Old conversations still open and replay. Do not display or reopen structured SEC citations; do not erase saved records or captures. |
 
 Each candidate builds on the previous tree. Do not delete or migrate existing
 data as part of code retirement. Move other source directories only afterward.
@@ -607,10 +607,12 @@ may be result destinations, not substitutes for task creation and control.
   Preserve tracking outcomes, symbol history and the independent reference evidence
   (security type, issuer identity and dates) used by financial readers. Retirement
   is not complete just because the routine scheduler selects only listing cases.
-- **Reading filings is separate.** Prioritize Seeking Alpha summaries and financial
-  tables. Existing citations remain readable offline; users can open public source
-  links themselves. The App need not download new filings, and removing the
-  independent Form 4 tool does not change market-based identity decisions.
+- **Reading filings is separate.** Prefer earnings summaries and financial tables
+  from Seeking Alpha or other providers. Old conversations still open and replay,
+  but the App neither displays nor opens their structured SEC citations. Stored
+  records and captures are unchanged. Users can consult original filings outside
+  the App. Removing the independent Form 4 tool does not change market-based
+  identity decisions.
 - [SA mapping and calculation eligibility](../superpowers/specs/2026-10-03-sa-financial-mapping-eligibility-design.md):
   Layers 2/3 design approved after review of b8ab00cc; implement after comment
   reliability. Not a completed product/live calculation-eligibility feature.

@@ -10,6 +10,8 @@ receipt `docs/superpowers/evidence/2026-09-27-sec-retirement-cutover/README.md`
 was removed from the current tree; old evidence remains recoverable through the
 private history backup described in [history maintenance](../../maintenance/HISTORY_REWRITE.md).
 The replacement financial-flow design below still awaits written-spec review.
+The following cutover procedure is historical, not a runbook. The SEC schema
+uninstall command has since been retired; do not repeat the data removal.
 
 ## Intended Outcome
 

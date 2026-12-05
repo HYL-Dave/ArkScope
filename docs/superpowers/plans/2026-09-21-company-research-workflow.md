@@ -98,10 +98,8 @@ news purge or service deployment has occurred.
 - Earnings-impact analysis is a retained user requirement, not replaced by SEC
   financial statements. Its event/window semantics still need repair.
 
-Owners: [issuer parsing](../../../src/sec_research/issuers.py),
-[issuer resolution](../../../src/sec_research/issuer_store.py),
-[SEC Settings](../../../apps/arkscope-web/src/settings/SecResearchPanel.tsx),
-[source routing](../../../src/data_source_routing.py),
+The issuer reader and filing settings described in this historical plan have been retired.
+Current owners: [source routing](../../../src/data_source_routing.py),
 [SA extension](../../../extensions/sa_alpha_picks/background.js),
 [Claude subscription](../../../src/auth_drivers/claude_code_sdk_driver.py),
 [ChatGPT subscription](../../../src/auth_drivers/chatgpt_oauth_driver.py),

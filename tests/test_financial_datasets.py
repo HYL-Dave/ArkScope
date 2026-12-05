@@ -14,7 +14,7 @@ import pytest
 from data_sources.financial_datasets_client import FinancialDatasetsClient
 from data_sources import financial_datasets_client as fd_module
 from data_sources.financial_datasets_governance import FinancialDatasetsFailure
-from data_sources.sec_edgar_financials import IncomeStatement, BalanceSheet
+from data_sources.financial_statements import IncomeStatement, BalanceSheet
 
 
 TEST_POLICY = {"enabled": True, "daily_request_limit": 20, "requests_per_minute": 20}

@@ -28,7 +28,6 @@ MAX_BYTES = 100 * 1024**2
 TEXT_TOOLS = (
     "check_data_freshness", "scan_alerts", "get_economic_calendar", "get_macro_value",
 )
-SEC_TOOLS = ("list_sec_filings", "get_sec_financial_facts", "read_sec_filing")
 # Independent, source-inventoried names; do not derive expectations from the registry.
 JSON_TOOLS = (
     "calculate_compound_growth", "calculate_dcf", "calculate_greeks",
@@ -118,12 +117,12 @@ def test_new_registration_has_explicit_none_default_and_is_not_admitted():
 
 def test_registry_matches_the_complete_tool_source_inventory():
     registry = create_default_registry()
-    assert len(registry.list_all()) == 60
-    assert set(registry.list_names()) == set(JSON_TOOLS) | set(TEXT_TOOLS) | set(SEC_TOOLS)
+    assert len(registry.list_all()) == 57
+    assert set(registry.list_names()) == set(JSON_TOOLS) | set(TEXT_TOOLS)
     assert registry.get("delegate_to_subagent") is None
 
 
-@pytest.mark.parametrize("name", JSON_TOOLS + TEXT_TOOLS + SEC_TOOLS)
+@pytest.mark.parametrize("name", JSON_TOOLS + TEXT_TOOLS)
 def test_every_builtin_declares_and_uses_its_reviewed_policy(name):
     tool = create_default_registry().get(name)
     assert getattr(tool, "result_policy", None) is not None, f"unclassified result policy: {name}"
@@ -133,13 +132,6 @@ def test_every_builtin_declares_and_uses_its_reviewed_policy(name):
         text = '{"value": "JSON-looking public prose"}\nnot a JSON document'
         assert api.admit_tool_result(text, policy=tool.result_policy) == text
         reject(api, {"value": 1}, policy=tool.result_policy)
-    elif name in SEC_TOOLS:
-        from src.sec_research.tool_results import SEC_RESULT_POLICY
-        assert tool.result_policy == SEC_RESULT_POLICY
-        envelope = dict(status="empty", data=[], gaps=[], observed_at=None,
-                        coverage={}, next_cursor=None)
-        assert json.loads(api.admit_tool_result(envelope, policy=tool.result_policy)) == envelope
-        reject(api, dict(envelope, extra=True), policy=tool.result_policy)
     else:
         assert tool.result_policy == api.PUBLIC_JSON
         admitted = api.admit_tool_result({"value": "1234567890123456789.123"}, policy=tool.result_policy)

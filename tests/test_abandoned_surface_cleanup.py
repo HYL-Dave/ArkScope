@@ -124,7 +124,7 @@ def test_legacy_cutover_gate_is_absent_but_retained_action_reader_remains():
     assert callable(retirement.retained_action_cases)
 
 
-def test_current_sec_api_documentation_uses_active_owners():
+def test_current_financial_api_documentation_uses_active_owners():
     specification = (ROOT / "data_sources/API_SPECIFICATIONS.md").read_text(
         encoding="utf-8"
     )
@@ -132,7 +132,8 @@ def test_current_sec_api_documentation_uses_active_owners():
         assert obsolete not in specification, f"obsolete SEC recommendation: {obsolete}"
     for owner in (
         "SECEdgarDataSource",
-        "SECEdgarFinancials",
+        "compare_financial_sources",
+        "get_fundamentals_analysis",
         "SecTransport",
         "SecRequestGovernor",
     ):

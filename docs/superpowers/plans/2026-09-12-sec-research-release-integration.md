@@ -1,11 +1,8 @@
 # SEC Research Release Integration Implementation Plan
 
-2026-09-15 hand-test follow-up supersedes the embedded Settings reader and the
-v4-only TOC discussion in this historical plan. Settings now exposes local
-automatic filters and official browser links. Model/citation paths remain;
-new plain-label linked-table observations use extraction v5 without modifying
-retained captures. See the [current hand-test checklist](2026-09-15-sec-current-runtime-hand-test.md).
-
+Historical implementation plan. The Settings workspace, citation viewer, filing
+HTTP routes and schedule described below have since been retired. See the
+[current retirement notes](../../design/SEC_RESEARCH_OPERATIONS.md).
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development to implement this plan task-by-task.
 
@@ -596,176 +593,17 @@ def test_semantic_toc_does_not_hide_real_10k_sections(document_fixture):
 
 ### Task 5: Operation Leases And Portable Export
 
-**Files:** extend `src/sec_research/capture_lock.py`, Store/CaptureStore,
-ResearchService/DocumentService, issuer/tool/query/citation entrypoints;
-create `src/sec_research/operations.py`, `__main__.py`; tests
-`tests/test_sec_research_operations.py`, existing capture-lock/service/query tests.
-Research execution/persistence owners participate in the operation lease where
-they can publish SEC refs. No unrelated resource-root or lock redesign.
-
-**Interfaces:** `research_operation(root, *, exclusive=False, create=False)` is
-a reentrant owner-scoped shared/exclusive context manager in the existing trusted
-root-hashed lock namespace. No missing capture-root creation on stored read or
-preview. POSIX no-follow/fd checks remain; unsupported platforms fail explicitly,
-not unlocked. Lock order: operation -> issuer/document -> capture writer ->
-market write -> SQLite. Exclusive acquisition is bounded/nonblocking with typed
-`sec_research_operation_busy`. Complete put->reference publication, multi-read
-queries, exports and Research ref publication hold shared protection. A run that
-has produced SEC results retains protection through durable event/message commit;
-do not rely on an unprotected gap between tool return and reference publication.
-Avoid transferring/reusing mutable Context objects across concurrent workers.
-
-`export_bundle(paths, destination: Path, *, free_bytes=None) -> dict` creates an
-explicit new bundle. Reuse `backup_market_db(str(source), str(staged_db),
-overwrite=False)`. Derive all registered object requirements from that backup,
-not the changing live DB. Include all registered historical objects, full
-FK/JSON/citation reference closure; exclude unregistered staging/orphan files.
-Only in the private backup, clear transient reservations/orphan accounting and
-record that normalization. Never claim that normalized DB bytes equal source.
-Source is unmodified, no network/config access.
-
-`restore_bundle(bundle: Path, destination: Path, *, database_name="market_data.db",
-free_bytes=None) -> dict` requires a new enclosing destination directory and a
-safe basename. It restores the DB and `SecResearchPaths.from_market_db` capture
-directory as one published bundle, then verifies actual readers. No existing
-destination DB/capture/WAL/SHM can be overwritten; no SQL import or archive extract.
-Whole market DB rows are included by SQLite backup, but the bundle packages only
-SEC capture objects, not independent SA/profile credentials or other capture
-roots. Manifest and CLI must state this scope accurately.
-
-Closed version-1 manifest: format/version, DB relative name/hash/size, current
-SEC schema fingerprint, exact object-key/hash/size inventory, transient
-normalization policy and verified reference counts. Reject unknown versions,
-duplicate or undeclared members, symlinks, special files, unsafe paths, missing
-objects and invalid hashes/closure. Copies/hashes stream in bounded chunks.
-Preflight full DB + object + staging needs independently of the100GiB quota;
-handle ENOSPC/fsync failure after admission. Use create-only destination ownership
-and atomic final verified manifest publication; no directory is a successful
-bundle before that marker exists. On interruption retain a clearly incomplete
-owned operation, never a success marker or overwritten user directory.
-
-Expose `python -m src.sec_research export --destination ...` and
-`restore --bundle ... --destination ... --database-name ...` through one thin CLI.
-No model-facing filesystem operation. Explicit path/operation validation happens
-before opening a DB; reports contain counts/digests, not source contents/secrets.
-
-- [x] RED owners: `test_export_uses_backup_inventory_during_concurrent_publish`,
-  `test_export_restore_preserves_wal_and_historical_citations`,
-  `test_maintenance_cannot_enter_put_to_publish_gap`,
-  `test_stored_reader_lease_does_not_create_capture_root`,
-  `test_bundle_rejects_missing_corrupt_and_unsafe_members`,
-  `test_create_only_publication_never_overwrites_competing_destination`,
-  `test_incomplete_bundle_has_no_success_marker`,
-  `test_restore_renamed_database_reopens_same_capture`.
-
-```python
-def test_export_restore_preserves_wal_and_historical_citations(bundle_fixture):
-    result = bundle_fixture.export_and_restore_with_uncheckpointed_wal()
-    assert result["restored_fact"] == result["original_fact"]
-    assert result["restored_passage"] == result["original_passage"]
-    assert result["source_digest_before"] == result["source_digest_after"]
-```
-
-- [x] Run RED: absent command/lease or admitted exclusive operation inside a
-  protected publication gap. Use deterministic barriers, no provider processes.
-- [x] Implement the lease at all actual current entrypoints, then export/restore
-  over verified backup. Protect no-path-create behavior. Include schema/receipt
-  JSON closure, not only SQL FK_check. No third generic SQLite backup primitive.
-- [x] GREEN new operation tests, capture/store/service/document/citation owners,
-  backup tests. Inverses: skip outer lease; enumerate live DB; omit catalog source;
-  bypass hash; accept existing destination. Each kills named owner without errors.
-- [x] Commit; report acquired lock order and phase failure semantics. No real
-  operator export/restore occurs in this task.
+The local export/restore package, the operator CLI, the publication lease and
+the stored citation reader have all been retired. Research runs no longer take
+SEC capture locks. Ordinary run persistence, cancellation and restart recovery
+are covered by the general research tests.
 
 ### Task 6: Explicit Cleanup And Schema Recovery
 
-**Files:** create `src/sec_research/maintenance.py`, `schema_admin.py`; extend
-`__main__.py`, `operations.py` and capture/store helpers only for audited admin
-transactions. Tests `tests/test_sec_research_maintenance.py`,
-`test_sec_research_schema_admin.py`, `test_sec_research_cli.py`.
-
-**Interfaces:**
-
-```python
-def preview_cleanup(paths, *, profile_connection) -> dict: ...
-def apply_cleanup(paths, preview, *, approval_sha256, receipt_path,
-                  profile_connection) -> dict: ...
-def preview_schema_reset(paths, *, mode, profile_connection) -> dict: ...
-def apply_schema_reset(paths, preview, *, approval_sha256, backup_path,
-                       receipt_path, profile_connection) -> dict: ...
-```
-
-These are new synchronous operator commands, not startup behavior. CLI explicitly
-opens the configured profile query-only and reads only Research citation roots;
-do not use a constructor that initializes/migrates profile data. Preview does not
-call recover, create roots, change accounting or write a receipt. Apply requires
-an exact preview digest, new receipt path and fresh exclusive operation lease,
-then rechecks root/schema/candidates/complete Task3 reference closure. Unknown or
-corrupt references block, never become an empty set. File keys are descriptor-
-bound owned relative keys; no generic recursive deletion command.
-
-Cleanup distinguishes unregistered owned objects/staging from registered but
-unreferenced objects. Retain every snapshot, receipt, filing/fact observation,
-document/directory/attempt, issuer-map observation and Research ref, regardless
-of age/current pin. Only unreferenced object registry rows are candidates. A
-reviewed admin transaction can suspend the exact object DELETE guard, delete
-only digest-approved rows, restore the guard and verify schema/FKs before commit.
-Charge still-present files as orphans before unlink; interrupted unlink stays
-charged and resumable. Shared leases protect active exports/readers/producers.
-Unknown entries/symlinks/inode ambiguity block rather than being swept away.
-Receipts distinguish selected, removed, remaining, blocked and measured freed
-bytes. Never report reclaimed bytes before verified durable deletion.
-
-Schema `mode` is reset/uninstall. Inventory exact known owned tables/indexes/
-triggers even if their definitions mismatch; unknown owned objects or external
-dependencies block pending inspection. Never DROP by a prefix alone. Verify no
-retained Research/pin reference would be broken; if present, return
-`sec_research_reset_references_present` with counts and leave state untouched.
-Back up DB AND captures before any admitted reset. A mismatched schema's safety
-backup must be labeled raw, not advertised as a canonical portable export.
-Reset requires a new digest-bound observed state after backup and exclusive
-operation protection. Drop/recreate only approved owned objects in a transaction;
-uninstall leaves them absent. Leave SQLite shared objects and all unrelated rows,
-settings, credentials and capture files untouched. Archive/audit lives outside
-the removed schema and survives interruption. No live-user assertion flag is
-accepted as a substitute for actual lock exclusion.
-
-CLI subcommands `cleanup-preview`, `cleanup-apply`, `schema-preview`,
-`schema-apply` read/write explicit versioned preview/receipt JSON. Approval applies
-only to that preview, no automatic confirm. Actual production execution is NOT
-authorized by this plan. This completes SEC-RECOVERY-001/002 implementation by
-this task, before scheduling/final release verification.
-
-- [x] RED owners: `test_cleanup_preserves_every_retained_reference_class`,
-  `test_new_reference_invalidates_cleanup_preview`,
-  `test_registered_orphan_unlink_failure_remains_charged`,
-  `test_cleanup_restores_immutability_after_rollback`,
-  `test_schema_reset_requires_backup_and_exclusive_lease`,
-  `test_schema_reset_refuses_research_references`,
-  `test_schema_reset_preserves_unrelated_rows_and_sqlite_sequence`,
-  `test_unknown_owned_objects_are_not_prefix_drop_targets`,
-  `test_maintenance_preview_is_observational`.
-
-```python
-def test_new_reference_invalidates_cleanup_preview(maintenance_fixture):
-    preview = maintenance_fixture.preview()
-    maintenance_fixture.publish_reference()
-    result = maintenance_fixture.apply(preview)
-    assert result["status"] == "blocked"
-    assert maintenance_fixture.original_object_still_exists()
-```
-
-- [x] Record concrete RED before implementing operations. Small fixture stores
-  only; inject failure between DB/file/receipt stages and retry explicitly.
-- [x] Implement inspect/approval/recheck/backup/phase receipts, not a permanent
-  old-schema execution branch. Cancellation never silently abandons a destructive
-  stage; report its last durable phase accurately.
-- [x] GREEN all maintenance/admin/CLI/capture/citation controls. Inverses skip
-  recheck, ignore event-only citations, clear charge before unlink, omit backup,
-  drop unknown prefix, ignore active lease. Named behavioral failures required.
-- [x] Commit and mark the two operational owners implemented, separately from
-  their unperformed actual-store rollout. Unrecoverable unknown schema retains an
-  explicit blocked diagnostic plus safety-backup path, not raw SQL instructions.
+The former operator cleanup and schema-reset workflows are no longer shipped.
+Retiring them does not clean a store, revoke a citation, or remove an existing
+backup. See the [operations guide](../../design/SEC_RESEARCH_OPERATIONS.md)
+for interpreting earlier receipts.
 
 ### Task 7: Disabled Daily Schedule And Settings
 

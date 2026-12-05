@@ -54,10 +54,10 @@ def test_all_subagent_tool_names_exist_in_registry(registry):
 
 
 @pytest.mark.parametrize("channel", ["openai", "anthropic"])
-def test_required_sec_tools_survive_actual_subagent_inventory(channel):
-    from tests.test_sec_research_tool_adapters import NAMES
+def test_actual_subagent_inventory_keeps_current_financial_tools(channel):
+    expected = {"get_fundamentals_analysis", "get_ticker_prices", "get_price_change"}
     spec = SUBAGENT_REGISTRY["deep_researcher"]
-    assert set(NAMES) <= set(spec.tool_names)
+    assert expected <= set(spec.tool_names)
     if channel == "openai":
         from src.agents.openai_agent.tools import create_openai_tools
         filtered = _filter_openai_tools(create_openai_tools(None), spec.tool_names)
@@ -66,7 +66,7 @@ def test_required_sec_tools_survive_actual_subagent_inventory(channel):
         from src.agents.anthropic_agent.tools import get_anthropic_tools
         filtered = _filter_anthropic_tools(get_anthropic_tools(), spec.tool_names)
         names = {t["name"] for t in filtered}
-    assert set(NAMES) <= names
+    assert expected <= names
     assert "get_sec_filings" not in names
 
 

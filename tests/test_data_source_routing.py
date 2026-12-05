@@ -190,7 +190,7 @@ def test_explicit_fd_failure_does_not_switch_to_sec(local):
 @pytest.mark.parametrize("channel", ["openai", "anthropic", "chatgpt", "claude"])
 def test_explicit_source_survives_all_four_channels(local, channel):
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     dal, http, sec = local
     save_sec(dal._backend)

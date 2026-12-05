@@ -80,9 +80,6 @@ _RESEARCH_READONLY_TOOLS: frozenset[str] = frozenset(
         "get_price_change",
         "get_ticker_data_coverage",
         "get_fundamentals_analysis",
-        "list_sec_filings",
-        "get_sec_financial_facts",
-        "read_sec_filing",
         "get_economic_calendar",
         "get_security_lifecycle_review",
         "list_security_lifecycle_reviews",
@@ -565,9 +562,6 @@ class OpenAIChatGPTOAuthDriver:
         if self._registry is None:
             return []
         tools: list[dict] = []
-        from src.sec_research.tool_results import require_sec_inventory
-        require_sec_inventory(n for n in _RESEARCH_READONLY_TOOLS
-                              if self._registry is not None and self._registry.get(n) is not None)
         for name in sorted(_RESEARCH_READONLY_TOOLS):
             tool_def = self._registry.get(name)
             if tool_def is not None:
@@ -586,12 +580,8 @@ class OpenAIChatGPTOAuthDriver:
             args = check_output_value(args, guard=tool_output_guard(token))
             fn = tool_def.function
             requires_dal = getattr(tool_def, "requires_dal", True)
-            from src.sec_research.tool_results import SEC_TOOL_NAMES, active_budget
 
             async def _run():
-                if name in SEC_TOOL_NAMES:
-                    from src.sec_research.tool_execution import invoke_sec_tool
-                    return await invoke_sec_tool(name, args, timeout_s=self._per_tool_timeout_s)
                 if asyncio.iscoroutinefunction(fn):
                     return await (fn(self._dal, **args) if requires_dal else fn(**args))
                 call = (lambda: fn(self._dal, **args)) if requires_dal else (lambda: fn(**args))
@@ -606,10 +596,7 @@ class OpenAIChatGPTOAuthDriver:
                     pool.shutdown(wait=False, cancel_futures=True)
 
             try:
-                # SEC owns its deadline and waits for stopped acquisition before
-                # returning a complete timeout envelope. Do not race a second timer.
-                raw = (await _run() if name in SEC_TOOL_NAMES else
-                       await asyncio.wait_for(_run(), timeout=self._per_tool_timeout_s))
+                raw = await asyncio.wait_for(_run(), timeout=self._per_tool_timeout_s)
             except asyncio.TimeoutError:
                 return False, f"tool '{name}' timed out after {self._per_tool_timeout_s}s"
             from src.tools.result_policy import admit_tool_result, tool_output_guard
@@ -622,10 +609,6 @@ class OpenAIChatGPTOAuthDriver:
             if name == "get_fundamentals_analysis":
                 from src.fundamentals.tool_results import apply_financial_result_budget
                 return True, apply_financial_result_budget(result, self._dal)
-            if name in SEC_TOOL_NAMES:
-                from src.agents.shared.security import wrap_tool_result
-                result = wrap_tool_result(result, name)
-                budget = active_budget()
             sized, _meta = get_reducer(name)(result, budget=budget)
             return True, sized
         except asyncio.CancelledError:
@@ -898,15 +881,10 @@ class OpenAIChatGPTOAuthDriver:
                     from src.tools.result_policy import tool_output_guard
 
                     result = check_output_value(result, guard=tool_output_guard(token))
-                    from src.sec_research.citations import citation_event_fields
-
-                    citation_fields = citation_event_fields(name, result if ok else {
-                        "content": [{"type": "text", "text": result}], "is_error": True,
-                    })
                     summary = result[:_SUMMARY_CAP]
                     yield AgentEvent(EventType.tool_end, {
                         "tool": name, "summary": summary, "chars": len(result), "is_error": not ok,
-                        "call_id": call["call_id"], "input": args, **citation_fields,
+                        "call_id": call["call_id"], "input": args,
                     })
                     if ok:
                         used.append(name)

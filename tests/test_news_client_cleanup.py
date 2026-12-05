@@ -21,11 +21,6 @@ def test_news_source_has_no_retired_adapter_target(source):
     assert entry.adapter is None
     assert entry.news_direct_source == source.removesuffix("_news")
     assert entry.universe_tickers and entry.writes_market_db
-    assert SOURCES["sec_research_filings"].adapter == (
-        "src.sec_research.scheduled", "run_incremental",
-    )
-
-
 def test_current_cli_does_not_advertise_old_collection_entrypoint():
     text = (ROOT / "src" / "daily_update.py").read_text()
     assert "src.collectors." not in text

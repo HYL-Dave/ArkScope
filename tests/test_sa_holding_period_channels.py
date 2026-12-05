@@ -11,7 +11,7 @@ from src.tools.backends.sa_capture_backend import SACaptureBackend
 from src.tools.data_access import DataAccessLayer
 from tests.test_sa_holding_period_reader import captured
 from tests.test_freshness_tool_channels import invoke
-from tests.test_sec_research_tool_adapters import unwrap
+from tests.support.tool_output import unwrap
 
 
 @pytest.fixture

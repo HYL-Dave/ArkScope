@@ -145,9 +145,6 @@ _RESEARCH_READONLY_TOOLS: frozenset[str] = frozenset(
         "get_price_change",
         "get_ticker_data_coverage",
         "get_fundamentals_analysis",
-        "list_sec_filings",
-        "get_sec_financial_facts",
-        "read_sec_filing",
         "get_economic_calendar",
         "get_security_lifecycle_review",
         "list_security_lifecycle_reviews",
@@ -266,12 +263,8 @@ async def _invoke_bridged_tool(
         args = check_output_value(args, guard=tool_output_guard(token))
         fn = tool_def.function
         requires_dal = getattr(tool_def, "requires_dal", True)
-        from src.sec_research.tool_results import SEC_TOOL_NAMES, active_budget
 
         async def _run() -> Any:
-            if name in SEC_TOOL_NAMES:
-                from src.sec_research.tool_execution import invoke_sec_tool
-                return await invoke_sec_tool(name, args, timeout_s=per_tool_timeout_s)
             # Async handlers: await directly (wait_for cancels the coroutine cleanly).
             if asyncio.iscoroutinefunction(fn):
                 return await (fn(dal, **args) if requires_dal else fn(**args))
@@ -296,9 +289,7 @@ async def _invoke_bridged_tool(
 
         # (2) per-tool wall-clock.
         try:
-            # SEC owns deadline, stop and worker join; preserve its typed result.
-            raw = (await _run() if name in SEC_TOOL_NAMES else
-                   await asyncio.wait_for(_run(), timeout=per_tool_timeout_s))
+            raw = await asyncio.wait_for(_run(), timeout=per_tool_timeout_s)
         except asyncio.TimeoutError:
             return {
                 "content": [{"type": "text", "text": f"tool '{name}' timed out after {per_tool_timeout_s}s"}],
@@ -317,10 +308,6 @@ async def _invoke_bridged_tool(
             from src.fundamentals.tool_results import apply_financial_result_budget
             return {"content": [{"type": "text", "text": apply_financial_result_budget(as_str, dal)}],
                     "is_error": False}
-        if name in SEC_TOOL_NAMES:
-            from src.agents.shared.security import wrap_tool_result
-            as_str = wrap_tool_result(as_str, name)
-            budget = active_budget()
         reducer = get_reducer(name)
         sized, _meta = reducer(as_str, budget=budget)
         return {"content": [{"type": "text", "text": sized}], "is_error": False}
@@ -864,21 +851,16 @@ class AnthropicClaudeCodeSdkDriver:
         from src.tools.result_policy import tool_output_guard
 
         guard = tool_output_guard(token)
-        from src.sec_research.citations import citation_event_fields
 
         check_output_value({"tool": name, "call_id": tool_use_id}, guard=guard)
         if is_error:
             as_str = _redact_bridge(content, token)
-            admitted = check_output_value(as_str, guard=guard)
-            citation_fields = citation_event_fields(name, {
-                "content": [{"type": "text", "text": admitted}], "is_error": True,
-            })
+            as_str = check_output_value(as_str, guard=guard)
         else:
             admitted = check_output_value(content, guard=guard)
-            citation_fields = citation_event_fields(name, admitted)
             as_str = admitted if isinstance(admitted, str) else json.dumps(admitted, ensure_ascii=False)
         preview = as_str[:_SUMMARY_CAP]
-        data = {"tool": name, "summary": preview, "chars": len(as_str), **citation_fields}
+        data = {"tool": name, "summary": preview, "chars": len(as_str)}
         if tool_use_id:
             data["call_id"] = tool_use_id
         if tool_inputs is not None and tool_use_id in tool_inputs:

@@ -163,10 +163,6 @@ vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return {
     ...actual,
-    getSecResearchConfig: vi.fn(async () => ({ capture_budget_bytes: 107374182400, capacity: null })),
-    getSecResearchScheduleStatus: vi.fn(async () => ({ status: "unavailable",
-      data: { last_attempt: null, last_acquisition_at: null, last_completed_batch: null },
-      gaps: [{ code: "sec_schedule_unobserved" }], observed_at: null, coverage: {}, next_cursor: null })),
     getModelCatalog: vi.fn(async () => emptyCatalog),
     getFinancialCoverage: vi.fn(async () => coverageFixture()),
     getMarketDataStatus: vi.fn(async () => {
@@ -458,7 +454,6 @@ describe("local storage panels", () => {
         "市場資料",
         "標的事件調查",
         "交易日 / 價格覆蓋",
-        "SEC 原始來源（選用）",
         "新聞資料",
         "總經資料",
       ]);

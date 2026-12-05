@@ -60,10 +60,6 @@ vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
   return {
     ...actual,
-    getSecResearchConfig: vi.fn(async () => ({ capture_budget_bytes: 107374182400, capacity: null })),
-    getSecResearchScheduleStatus: vi.fn(async () => ({ status: "unavailable", data: {
-      last_attempt: null, last_acquisition_at: null, last_completed_batch: null,
-    }, observed_at: null, coverage: {}, gaps: [], next_cursor: null })),
     getMarketDataStatus: vi.fn(async () => EMPTY_MARKET_STATUS),
     getFinancialCoverage: vi.fn(async () => coverageFixture()),
     getSecurityLifecycleCaseCounts: vi.fn(async () => CASES),
@@ -137,11 +133,10 @@ afterEach(() => {
 });
 
 describe("DataStorageSection coverage and lifecycle navigation", () => {
-  it("mounts the real SEC storage subsection without issuer acquisition", async () => {
+  it("no longer mounts the retired filing reader", async () => {
     await renderSection("en");
-    const section = host!.querySelector('[data-settings-location="sec_structured_storage"]');
-    expect(section?.textContent).toContain("SEC original sources (optional)");
-    expect(section?.querySelector('input[aria-label="Stock symbol"]')).not.toBeNull();
+    expect(host!.querySelector('[data-settings-location="sec_structured_storage"]')).toBeNull();
+    expect(host!.textContent).not.toContain("SEC original sources");
   });
   it.each([
     { language: "en" as const, summary: "48 cache entries (24 TTL-unexpired · 24 TTL-expired)", timestamp: "latest cache timestamp" },

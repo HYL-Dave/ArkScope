@@ -27,7 +27,6 @@ from src.research_errors import (
 )
 from src.research_runs import ResearchRunStore
 from src.research_threads import MAX_TOOL_CALLS_SENTINEL, ResearchThreadStore
-from src.sec_research.capture_lock import ResearchPublication
 
 logger = logging.getLogger(__name__)
 
@@ -111,12 +110,11 @@ async def execute_research_run(
     run = run_store.get_run(run_id)
     if run is None or run.status != "queued":
         return
-    with ResearchPublication() as publication, publication.activate():
-        with output_scope(inherit=True):
-            await _execute_research_run(
-                run_id=run_id, run_store=run_store, thread_store=thread_store,
-                dal=dal, history=history, auth_binding=auth_binding, stream_factory=stream_factory,
-            )
+    with output_scope(inherit=True):
+        await _execute_research_run(
+            run_id=run_id, run_store=run_store, thread_store=thread_store,
+            dal=dal, history=history, auth_binding=auth_binding, stream_factory=stream_factory,
+        )
 
 
 async def _execute_research_run(

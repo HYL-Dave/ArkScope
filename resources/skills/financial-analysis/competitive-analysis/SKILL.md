@@ -6,7 +6,7 @@ required_params: [ticker]
 aliases: [competitive, moat]
 category: financial-analysis
 data_sources:
-  required: [get_fundamentals_analysis, get_ticker_news, list_sec_filings, get_sec_financial_facts, read_sec_filing]
+  required: [get_fundamentals_analysis, get_ticker_news]
   optional: [calculate_peer_statistics]
 output: report
 ---
@@ -23,7 +23,7 @@ durability of competitive advantages (moat), and identify emerging threats.
 1. **get_fundamentals_analysis** — Financial metrics for comparison
 2. **calculate_peer_statistics** — Compare sourced values for a named peer set on the same basis
 3. **get_ticker_news** — Company-specific competitive developments in ArkScope's local news store
-4. **list_sec_filings + read_sec_filing** — Management commentary on competition, risk factors
+4. Use source-labelled provider analysis when available; identify unsupported claims.
 
 ## Workflow
 
@@ -85,12 +85,7 @@ For top 3-5 competitors:
 
 AFTER ANALYSIS: Save as a research report using save_report() with report_type="competitive_analysis".
 
-SEC EVIDENCE:
-- Call list_sec_filings(issuer="{ticker}") to select observed filing IDs, then
-  read_sec_filing(filing_id=...) for document indexes and complete cited passages.
-- Use get_sec_financial_facts(issuer="{ticker}") for exact decimal observations;
-  preserve units, periods, revisions, source hashes, and provenance.
-- Keep the same filters, limit, and max_chars on cursor continuation. Stored or
-  pinned reads acquire nothing; freshness="refresh" cannot replace a pin.
-- Report status, gaps, coverage, and whole-record size gaps. Missing required SEC
-  tools or unavailable evidence is a research gap, not an empty successful result.
+FINANCIAL EVIDENCE:
+- Report the source, fiscal period and units of stored financial tables.
+- Attribute interpretations to the provider's analysis, not the underlying filing.
+- Missing figures or commentary are gaps. Do not silently acquire a replacement.

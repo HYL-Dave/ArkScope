@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from data_sources.sec_edgar_financials import BalanceSheet, IncomeStatement
+from data_sources.financial_statements import BalanceSheet, IncomeStatement
 from src.tools.analysis_tools import _build_result_from_statements
 from src.fundamentals.metric_basis import SEC_STATEMENT_BASIS_VERSION
 

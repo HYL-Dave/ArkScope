@@ -290,7 +290,7 @@ def fallback_dal(monkeypatch):
 def test_all_channels_expose_unconfigured_spend_as_a_gap(
     channel, fallback_dal, client_fixture,
 ):
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
     from src.tools.registry import create_default_registry
 
     _, _, request = client_fixture

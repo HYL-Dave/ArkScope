@@ -619,3 +619,29 @@ def test_unknown_tool_rejection_cannot_echo_an_untrusted_name(channel):
     assert SECRET not in body
     assert len(body) <= 600
     assert "invalid_value" in body
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["result", "sanitized-error"])
+def test_openai_wrapper_awaits_async_handler_inside_error_boundary(fails):
+    from agents.tool_context import ToolContext
+    from src.agents.openai_agent.tools import function_tool
+
+    finished = []
+
+    @function_tool
+    async def fixture_async_tool() -> str:
+        await asyncio.sleep(0)
+        finished.append(True)
+        if fails:
+            raise RuntimeError("Authorization: Bearer " + "sk-" + "proj-SyntheticSecret01234567890123456789")
+        return "Synthetic stored result."
+
+    context = ToolContext(context=None, tool_name="fixture_async_tool",
+                          tool_call_id="offline-async", tool_arguments="{}")
+    result = asyncio.run(fixture_async_tool.on_invoke_tool(context, "{}"))
+    assert isinstance(result, str), "async tool was returned without being awaited"
+    assert finished == [True]
+    if fails:
+        assert "SyntheticSecret" not in result
+    else:
+        assert result == "Synthetic stored result."

@@ -40,7 +40,7 @@ async def invoke(channel, name, arguments, dal, *, allow_errors=False):
 @pytest.mark.parametrize("price_fields,basis", [({"close": 99.0}, "previous_close"), ({"last": 101.0}, "last_trade")])
 def test_quote_age_and_unknowns_survive_all_channels(channel, price_fields, basis, monkeypatch):
     from src.tools import current_quote as module
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     seen = []
     def fetch(ticker, max_age_seconds):
@@ -63,7 +63,7 @@ def test_fd_period_policy_and_original_acquisition_time_survive_all_channels(
     from data_sources import financial_datasets_client as fd_module
     from src.tools.backends.local_market_backend import LocalMarketBackend
     from src.fundamentals.cache import fundamentals_analysis_cache_key
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     monkeypatch.setenv("FINANCIAL_DATASETS_API_KEY", "offline-test-key")
     monkeypatch.setattr(fd_module, "_FILE_CACHE_DIR", tmp_path / "files")

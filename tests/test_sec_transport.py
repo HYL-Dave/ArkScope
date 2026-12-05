@@ -109,33 +109,6 @@ def test_retry_control_rejects_non_integer_or_unbounded_values(value):
         SecTransport(user_agent="ArkScope tests@example.test", max_rate_limit_retries=value)
 
 
-def test_research_route_429_dispatches_once_without_retry(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    from data_sources import sec_transport
-    from src.api.routes import sec_research as route
-    from src.profile_state import ProfileStateStore
-    from src.sec_research.paths import SecResearchPaths
-
-    profile = ProfileStateStore(tmp_path / "profile" / "state.db")
-    monkeypatch.setattr(route.SecResearchPaths, "resolve", lambda: SecResearchPaths(tmp_path / "market.db"))
-    monkeypatch.setattr(route, "get_profile_store", lambda: profile)
-    monkeypatch.setattr(route, "get_data_provider_store", lambda: SimpleNamespace(
-        get_all=lambda: {"sec_edgar": {"user_agent": "tests@example.test"}}))
-    clock, closed = _Clock(), []
-    response = _Response(429, headers={"Retry-After": "3"})
-    session = _Session([response, _Response()])
-    session.close = lambda: closed.append(True)
-    monkeypatch.setattr(sec_transport.requests, "Session", lambda: session)
-    governor = sec_transport.SecRequestGovernor(lock_dir=tmp_path / "governor", clock=clock.time, sleep=clock.sleep)
-    monkeypatch.setattr(sec_transport, "SecRequestGovernor", lambda **kwargs: governor)
-
-    result = route.refresh("320193", route.RefreshRequest(max_sources=1))
-    assert result["gaps"] == [{"source": "submissions", "code": "sec_rate_limited"}]
-    assert len(session.calls) == 1
-    assert session.calls[0]["url"] == "https://data.sec.gov/submissions/CIK0000320193.json"
-    assert clock.sleeps == [] and response.closed and closed == [True]
-
-
 def test_strict_sec_identity_rejects_missing_or_placeholder_before_session(
     tmp_path, monkeypatch
 ):

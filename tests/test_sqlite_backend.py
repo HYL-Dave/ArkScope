@@ -145,7 +145,7 @@ def test_feed_ref_reads_the_retained_edition_for_the_ui_and_all_research_channel
     from src.api.routes.news import saved_news_capture
     from src.sa.article_review_reader_versions import NewsCapture, source_text
     from tests.test_freshness_tool_channels import invoke
-    from tests.test_sec_research_tool_adapters import unwrap
+    from tests.support.tool_output import unwrap
 
     db, _ = market_db
     backend = SqliteBackend(db)

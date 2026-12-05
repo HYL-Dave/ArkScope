@@ -351,7 +351,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ),
     }
     assert expected <= rows
-    assert len(rows) == 251
+    assert len(rows) == 240
     assert ("GET", "/sa/article-review/batches/{batch_id}/articles/{article_id}") in rows
     assert ("GET", "/sa/market-news/{news_id}/capture") in rows
     assert ("POST", "/sa/article-review/reader/versions") in rows
@@ -380,8 +380,6 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("PUT", "/sa/financial-acquisition-settings"),
         ("GET", "/sa/body-recovery-status"),
         ("GET", "/providers/data-catalog"),
-        ("GET", "/sec-research/issuer/resolve"),
-        ("POST", "/sec-research/issuer/refresh"),
         ("GET", "/providers/data-routes"),
         ("PUT", "/providers/data-routes/{dataset}"),
         ("PUT", "/providers/request-budgets/financial_datasets"),
@@ -394,19 +392,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ("GET", "/news/feed"), ("GET", "/news/captures/{capture_id}"), ("GET", "/news/{ticker}"), ("GET", "/news/search/keyword"),
     }
     assert ("GET", "/sec/{ticker}") not in rows
-    assert {row for row in rows if row[1].startswith("/sec-research/")} == {
-        ("GET", "/sec-research/issuer/resolve"),
-        ("POST", "/sec-research/issuer/refresh"),
-        ("GET", "/sec-research/citation"),
-        ("GET", "/sec-research/schedule-status"),
-        ("GET", "/sec-research/{cik}"),
-        ("POST", "/sec-research/{cik}/refresh"),
-        ("GET", "/sec-research/config"),
-        ("PUT", "/sec-research/config"),
-        ("GET", "/sec-research/{cik}/filings"),
-        ("GET", "/sec-research/{cik}/filing-forms"),
-        ("GET", "/sec-research/{cik}/facts"),
-    }
+    assert not any(path.startswith("/sec-research/") for _, path in rows)
     assert {row for row in rows if row[1].startswith("/security-lifecycle/investigations/")} == {
         ("GET", "/security-lifecycle/investigations/targets"),
         ("GET", "/security-lifecycle/investigations/targets/{ticker}/providers"),

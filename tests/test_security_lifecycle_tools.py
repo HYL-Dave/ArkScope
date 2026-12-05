@@ -731,7 +731,6 @@ def test_lifecycle_tools_are_in_both_research_driver_allowlists():
 
     expected = {
         "list_security_lifecycle_reviews", "get_security_lifecycle_review",
-        "list_sec_filings", "get_sec_financial_facts", "read_sec_filing",
         "get_sa_feed", "get_sa_digest", "get_sa_alpha_picks", "get_sa_company_data",
         "get_sa_article_detail", "get_sa_comment_focus", "get_portfolio_holdings", "get_sa_holding_period",
         "get_sa_article_review", "get_sa_article_review_evidence", "get_sa_article_research",
@@ -746,8 +745,8 @@ def test_lifecycle_tools_are_in_both_research_driver_allowlists():
     assert expected == anthropic
     assert "get_sec_filings" not in openai
     assert "get_sec_filings" not in anthropic
-    assert len(openai) == 31
-    assert len(anthropic) == 31
+    assert len(openai) == 28
+    assert len(anthropic) == 28
 
 
 def test_read_service_exposes_derived_final_check_date_in_list_and_detail(
