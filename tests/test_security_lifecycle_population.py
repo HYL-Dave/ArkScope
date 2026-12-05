@@ -75,14 +75,14 @@ def review_for(result, case_id):
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_population_material_contains_only_current_reference_owners(tmp_path, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_population import build_population_manifest, read_population_snapshot
 
     market, profile = stores(tmp_path)
     persist(profile, sec(market, "OLD", "retained"))
     if journal_installed:
         with sqlite3.connect(profile) as conn:
-            install_journal(conn, at=NOW)
+            seed_empty_journal(conn, at=NOW)
     snapshot = read_population_snapshot(market, profile, at=NOW)
     assert set(snapshot["material"]) == {"market_observations", "profile_tables", "identity_tables", "composed_cases", "schemas"}
     retention = build_population_manifest(snapshot)["retention"]
@@ -105,7 +105,7 @@ def test_population_manifest_rejects_unexpected_material_even_when_sealed(tmp_pa
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_population_manifest_accounts_for_all_three_input_populations(tmp_path, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
 
     market, profile = stores(tmp_path)
     matched = persist(profile, sec(market, "MIX", "matched"))
@@ -119,7 +119,7 @@ def test_population_manifest_accounts_for_all_three_input_populations(tmp_path, 
     checks.record(ticker="MIX", at=NOW, evidence=terminal("MIX"), diagnostics={})
     if journal_installed:
         with sqlite3.connect(profile) as conn:
-            install_journal(conn, at=NOW)
+            seed_empty_journal(conn, at=NOW)
     result = manifest(market, profile, at=later)
     provider_id = case_id_for("listing_authority", "listing:MIX", "MIX")
     recovered_id = case_id_for("listing_authority", "listing:RECOVER", "RECOVER")
@@ -151,7 +151,7 @@ def test_population_manifest_accounts_for_all_three_input_populations(tmp_path, 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_raw_audit_composition_is_complete_and_read_only(tmp_path, monkeypatch, journal_installed):
     import src.security_lifecycle_investigation as investigation
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
 
     market, profile = stores(tmp_path)
     matched = persist(profile, sec(market, "MATCHED", "matched"))
@@ -159,7 +159,7 @@ def test_raw_audit_composition_is_complete_and_read_only(tmp_path, monkeypatch, 
     missing = persist(profile, {"source": "sec_edgar", "source_ref": "gone", "ticker": "GONE"})
     if journal_installed:
         with sqlite3.connect(profile) as conn:
-            install_journal(conn, at=NOW)
+            seed_empty_journal(conn, at=NOW)
     before = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in (market, profile)}
     original = sqlite3.connect
 

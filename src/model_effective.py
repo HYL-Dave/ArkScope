@@ -53,7 +53,7 @@ def task_capability_ok(task: str, capability: ModelCapability) -> bool:
         return False
     if task == "sa_article_classification":
         return capability.supports_structured_output
-    if task in (*_CARD_TASKS, "lifecycle_investigation"):
+    if task in _CARD_TASKS:
         return capability.supports_tool_calling and capability.supports_structured_output
     if task == "ai_research":
         return capability.supports_tool_calling
@@ -67,7 +67,7 @@ def _task_auth_mode_ok(task: str, provider: str, auth_mode: str | None) -> bool:
         return (auth_mode in ("api_key", "api_key_pool")
                 or (provider == "openai" and auth_mode == "chatgpt_oauth")
                 or (provider == "anthropic" and auth_mode == "claude_code_oauth"))
-    if task in (*_CARD_TASKS, "lifecycle_investigation"):
+    if task in _CARD_TASKS:
         return (
             auth_mode == "api_key"
             or (provider == "openai" and auth_mode == "chatgpt_oauth")

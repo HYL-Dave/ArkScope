@@ -160,7 +160,7 @@ codes/categories are retained; no tokens, account identity or usage contents.
 | Model selector | Public `/v1/models` live read passed: seven visible models from the selected grant | Account-switch/cache isolation and separate task tests |
 | Ordinary text, tools, structured output, reasoning | Public Responses adapter implemented and fake-tested | Attended completed-response tests for each task/feature; no fallback |
 | Remaining allowance | Manage usage link; the two Codex account RPCs rejected the official custom-provider session | No numeric public allowance contract established; do not reuse old Codex percentages |
-| Codex harness / Web investigation | Official grants explicitly blocked in `lifecycle_web_models.resolve_web_credential()` with `web_auth_unsupported` | Separate custom-provider adapter/admission and actual tool/Web tests |
+| Historical lifecycle web investigation | Dedicated task retired; no new submissions | No admission work pending for this task |
 
 The [official model guide](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 documents `GET https://api.openai.com/v1/models` with the selected OAuth grant.

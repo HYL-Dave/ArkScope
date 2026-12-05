@@ -326,15 +326,6 @@ def test_signout_between_tool_turns_stops_new_inference(wire, monkeypatch):
     assert len(wire.requests) == 1
 
 
-def test_official_grant_cannot_enter_legacy_harness():
-    from src.auth_drivers.lifecycle_web_models import resolve_web_credential, WebModelError
-    from tests.test_lifecycle_web_models import _selection, RecordStore
-    row = SimpleNamespace(id=7, provider='openai', auth_type='chatgpt_oauth', secret=None)
-    with pytest.raises(WebModelError, match='web_auth_unsupported'):
-        resolve_web_credential(_selection('openai', 'chatgpt_oauth'),
-                               store=RecordStore(row), token_store=Store(record()))
-
-
 def test_official_probe_uses_public_catalog_then_schema_tool(wire, monkeypatch):
     from src.auth_drivers import chatgpt_official_probe as probe
     monkeypatch.setattr(probe, 'refresh_if_needed', lambda **_: wire.store.value)

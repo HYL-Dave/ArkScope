@@ -1085,8 +1085,8 @@ def test_new_observation_keeps_old_terminal_run_and_transition_as_activity_only(
         (row["case_id"], row["queue_bucket"], row["disposition_reason"])
         for row in result["cases"]
     } == {
-        ("case-old-run", "monitoring", "awaiting_initial_automation"),
-        ("case-old-transition", "monitoring", "awaiting_initial_automation"),
+        ("case-old-run", "monitoring", "awaiting_provider_check"),
+        ("case-old-transition", "monitoring", "awaiting_provider_check"),
     }
     detail = service.get_case("case-old-transition")
     assert detail["ticker_transition"]["status"] == "applied"
@@ -1139,7 +1139,7 @@ def test_list_tool_is_local_read_only_stably_sorted_and_filters_ticker_prefixes(
         assert all(
             item["disposition"] == "not_confirmed_yet"
             and item["queue_bucket"] == "monitoring"
-            and item["disposition_reason"] == "awaiting_initial_automation"
+            and item["disposition_reason"] == "awaiting_provider_check"
             for item in payload["cases"]
         )
         assert tools.list_security_lifecycle_cases(ticker="old", limit=20)["count"] == 1
@@ -1204,7 +1204,7 @@ def test_queue_filter_counts_before_bucket_and_limit_and_composes_with_ticker(
                 if bucket == "attention"
                 else "resolved_assessment"
                 if bucket == "history"
-                else "awaiting_initial_automation"
+                else "awaiting_provider_check"
             ),
             "disposition_as_of": None,
             "last_checked_at": None,

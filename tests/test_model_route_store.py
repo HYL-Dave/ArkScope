@@ -69,13 +69,13 @@ def test_batch_save_rolls_back_every_route_when_a_later_write_fails(store):
     store.set("card_synthesis", "anthropic", "claude-opus-5-5", "high")
     before = store.get_all()
     with sqlite3.connect(store._db_path) as conn:
-        conn.execute("""CREATE TRIGGER reject_investigation BEFORE INSERT ON model_route
-            WHEN NEW.task = 'lifecycle_investigation'
+        conn.execute("""CREATE TRIGGER reject_summary BEFORE INSERT ON model_route
+            WHEN NEW.task = 'sa_review_summary'
             BEGIN SELECT RAISE(ABORT, 'synthetic later-row failure'); END""")
     with pytest.raises(sqlite3.IntegrityError, match="synthetic later-row failure"):
         store.set_many([
             ("card_synthesis", "anthropic", "claude-opus-5-5", "xhigh"),
-            ("lifecycle_investigation", "anthropic", "claude-opus-5-5", "xhigh"),
+            ("sa_review_summary", "anthropic", "claude-opus-5-5", "xhigh"),
         ])
     assert store.get_all() == before
 
@@ -84,7 +84,7 @@ def test_batch_save_commits_all_requested_routes_and_leaves_other_tasks_untouche
     other = store.set("card_translation", "openai", "gpt-6-luna", "xhigh")
     saved = store.set_many([
         ("card_synthesis", "anthropic", "claude-opus-5-5", "high"),
-        ("lifecycle_investigation", "anthropic", "claude-opus-5-5", "xhigh"),
+        ("sa_review_summary", "anthropic", "claude-opus-5-5", "xhigh"),
     ])
     assert len(saved) == 2
     assert all(store.get(row.task) == row for row in saved)

@@ -1,7 +1,6 @@
 """Public target binding, independent of case/SEC/SA existence."""
 
 from contextlib import closing
-from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 import sqlite3
@@ -9,15 +8,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.auth_drivers.lifecycle_web_models import ModelCall, credential_generation
-from src.lifecycle_investigation.runtime import RuntimeStore
-from src.lifecycle_investigation.schema import verify_journal
-from src.lifecycle_journal_codec import digest_json
-from src.model_capabilities import capability_for
 from src.security_lifecycle_listing_evidence import _FACT_SECURITY_CLASSES, _FACT_VENUES
 from src.security_lifecycle_provider_store import ProviderCheckStore
 from src.security_lifecycle_review import now
-from src.security_lifecycle_web_contract import validate_selection
 
 
 class Target(BaseModel):
@@ -82,52 +75,3 @@ def provider_observations(conn, ticker):
         for row in check["evidence"] if row["kind"] == "listing_directory_snapshot"]
     return {"observed_at": check["at"], "listings": listings,
             "gaps": list(check.get("blockers", ()))}, check["digest"]
-
-
-class TargetPreflight:
-    def __init__(self, service, *, credential_store, route_loader, market_path=None, sa_path=None):
-        self.service, self.credential_store, self.route_loader = service, credential_store, route_loader
-        self.market_path, self.sa_path = market_path, sa_path
-
-    def _material(self, ticker, *, language="zh-Hant"):
-        if language not in {"en", "zh-Hant"}:
-            raise ValueError("investigation_language")
-        target = target_snapshot(self.service, ticker, market_path=self.market_path, sa_path=self.sa_path)
-        with self.service._profile_connection(write=False) as conn:
-            verify_journal(conn)
-            observations, provider_digest = provider_observations(conn, ticker)
-        route = self.route_loader()
-        active = [row for row in self.credential_store.list(route.provider) if row.active]
-        if len(active) != 1:
-            raise ValueError("selected_credential_unavailable")
-        row = active[0]
-        selection = validate_selection(route.provider, row.auth_type, route.model, f"local:{row.id}")
-        runtime = RuntimeStore(self.service.profile_db_path).read()
-        output = None if selection.auth_mode != "api_key" else runtime.api_output_tokens
-        # This validates the exact capability without guessing a family limit or silently clamping a setting.
-        ModelCall(selection, "step-1", "analysis", "Validate selection", {"type": "object"}, route.effort, output, runtime.web_actions, runtime.model_timeout_seconds)
-        binding = {"version": 2, "language": language, "target": target.model_dump(), "selection": asdict(selection),
-            "runtime": runtime.model_dump(), "effort": route.effort, "credential_generation": credential_generation(row),
-            "provider_observations": observations, "provider_sha256": provider_digest}
-        return binding, row.alias
-
-    def prepare(self, ticker, *, language="zh-Hant"):
-        from src.lifecycle_investigation.store import safe_code
-        try:
-            binding, label = self._material(ticker, language=language)
-        except (KeyError, ValueError, RuntimeError, sqlite3.Error) as exc:
-            return {"version": 2, "ticker": ticker, "available": False, "reason": safe_code(exc),
-                    "preflight_sha256": None, "target": None, "execution": None, "credential_label": None, "limits": None}
-        selection = binding["selection"]
-        return {"version": 2, "ticker": ticker, "available": True, "reason": None,
-            "preflight_sha256": digest_json(binding), "target": binding["target"],
-            "execution": {key: selection[key] for key in ("provider", "auth_mode", "model")} | {"effort": binding["effort"]},
-            "credential_label": label, "limits": binding["runtime"] | {
-                "output_control": "configured" if selection["auth_mode"] == "api_key" else "provider",
-                "search_enforcement": "observed" if selection["auth_mode"] == "chatgpt_oauth" else "enforced"}}
-
-    def validate_start(self, ticker, *, preflight_sha256, language="zh-Hant"):
-        binding, _ = self._material(ticker, language=language)
-        if digest_json(binding) != preflight_sha256:
-            raise ValueError("investigation_preflight_changed")
-        return {"binding": binding}

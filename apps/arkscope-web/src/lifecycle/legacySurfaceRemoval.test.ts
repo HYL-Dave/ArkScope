@@ -26,28 +26,11 @@ it.each([
   expect(api).not.toHaveProperty(name);
 });
 
-it("gives the current investigation contract ownership of start receipts", () => {
-  expect(investigationContract).toHaveProperty("parseInvestigationStart", expect.any(Function));
-});
-
-it.each([true, false])("parses a current target start receipt with created=%s without exposing private fields", async (created) => {
-  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ run_id: "li_new", created, worker: "private" })));
-  vi.stubGlobal("fetch", fetch);
-  const body = { preflight_sha256: "a".repeat(64), request_key: "one-request", language: "en" };
-  expect(await api.startInvestigation("BRK B", body)).toEqual({ run_id: "li_new", created });
-  expect(fetch).toHaveBeenCalledOnce();
-  const [url, options] = fetch.mock.calls[0];
-  expect(new URL(url).pathname).toBe("/security-lifecycle/investigations/targets/BRK%20B/runs");
-  expect(options.method).toBe("POST");
-  expect(JSON.parse(options.body)).toEqual(body);
-});
-
-it.each([null, [], {}, { run_id: "li_new", created: "true" }, { run_id: "", created: true },
-  { run_id: "bad\0id", created: false }].map(value => [value]))("rejects malformed current start receipts without retrying (%j)", async (value) => {
-  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(value)));
-  vi.stubGlobal("fetch", fetch);
-  await expect(api.startInvestigation("TA", { preflight_sha256: "a".repeat(64), request_key: "one-request", language: "en" })).rejects.toThrow();
-  expect(fetch).toHaveBeenCalledOnce();
+it("does not export a model investigation launch client or parser", () => {
+  for (const name of ["startInvestigation", "getInvestigationPreflight", "cancelInvestigation", "getInvestigationReview", "confirmInvestigation"]) {
+    expect(api).not.toHaveProperty(name);
+  }
+  expect(investigationContract).not.toHaveProperty("parseInvestigationStart");
 });
 
 const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../tests/fixtures/lifecycle_current_v1.json"), "utf8"));

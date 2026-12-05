@@ -8,7 +8,7 @@ from tests.test_security_lifecycle_population import stores, sec as observe, per
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_current_composition_excludes_unretained_sec_without_a_cutover(tmp_path, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_investigation import compose_security_lifecycle
     from src.security_lifecycle_provider_store import ProviderCheckStore
     market, profile = stores(tmp_path)
@@ -19,14 +19,14 @@ def test_current_composition_excludes_unretained_sec_without_a_cutover(tmp_path,
     ProviderCheckStore(profile).record(ticker="LISTED", at="2026-09-08T00:00:00Z", evidence=(), diagnostics={})
     if journal_installed:
         with sqlite3.connect(profile) as conn:
-            install_journal(conn, at="2026-09-08T00:00:00Z")
+            seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
     cases = compose_security_lifecycle(str(market), str(profile))["cases"]
     assert [(case["source"], case["ticker"]) for case in cases] == [("listing_authority", "LISTED")]
 
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_retained_sec_action_history_is_readable_but_not_background_intake(tmp_path, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_investigation import compose_security_lifecycle
     from src.security_lifecycle_provider_store import ProviderCheckStore
     from src.security_lifecycle_investigation import require_reviewable_case
@@ -44,7 +44,7 @@ def test_retained_sec_action_history_is_readable_but_not_background_intake(tmp_p
                      (json.dumps(preview), preview["preview_sha256"]))
         conn.commit()
         if journal_installed:
-            install_journal(conn, at="2026-09-08T00:00:00Z")
+            seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
     persist(profile, observe(market, ticker="DISCARD", ref="discard"))
     ProviderCheckStore(profile).record(ticker="LISTED", at="2026-09-08T00:00:00Z", evidence=(), diagnostics={})
     cases = compose_security_lifecycle(str(market), str(profile))["cases"]

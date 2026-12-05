@@ -1596,6 +1596,24 @@ class TickerIdentityTransitionStore:
         else:
             self._begin()
         try:
+            if not automation:
+                old = self.conn.execute(
+                    "SELECT approved_at FROM ticker_identity_transitions WHERE source_ticker=? "
+                    "AND approval_authority='automation_policy' AND status IN ('approved','needs_review')",
+                    (source_ticker,),
+                ).fetchall()
+                if old:
+                    from src.security_lifecycle_provider_snapshot import instant
+                    from src.security_lifecycle_provider_store import ProviderCheckStore
+
+                    confirmation = preview.get("review_confirmation") or {}
+                    packet = confirmation.get("packet") or {}
+                    check = ProviderCheckStore.latest_for_connection(self.conn, source_ticker)
+                    if (confirmation.get("actor") != "attended_user" or not check
+                            or not _caller_transaction or packet.get("provider_check_sha256") != check["digest"]
+                            or packet.get("provider_observed_at") != check["at"]
+                            or any(instant(check["at"]) <= instant(row[0]) for row in old)):
+                        raise ValueError("fresh_provider_review_required")
             if self._provider_guard(preview, at=now, automation=automation, web_read=web_read):
                 raise ValueError("preview_changed")
             if not _assessment_authority_matches(
@@ -1630,7 +1648,7 @@ class TickerIdentityTransitionStore:
             if expected_profile_digest != observed_profile_digest:
                 raise ValueError("preview_changed")
             cursor = self.conn.execute(
-                "SELECT transition_id,status,approved_preview_sha256 "
+                "SELECT transition_id,status,approval_authority,approved_preview_sha256 "
                 "FROM ticker_identity_transitions WHERE transition_dedupe_key=?",
                 (dedupe_key,),
             )
@@ -1638,6 +1656,8 @@ class TickerIdentityTransitionStore:
             if row is not None:
                 existing = self._row(cursor, row)
                 transition_id = str(existing["transition_id"])
+                if not automation and existing["approval_authority"] == "automation_policy":
+                    raise ValueError("fresh_provider_review_required")
                 if ("review_confirmation" in self.get(transition_id)["approved_preview"]
                         and "review_confirmation" not in preview):
                     raise ValueError("review_confirmation_command_required")
@@ -1984,29 +2004,15 @@ class TickerIdentityTransitionStore:
                 return result
 
             if transition["approval_authority"] == "automation_policy":
-                from src.security_lifecycle_decision_policy import (
-                    AUTOMATION_POLICY_VERSION,
+                result = self._blocked_apply(
+                    transition_id=transition_id, trigger=trigger, reasons=["fresh_provider_review_required"],
+                    observed_preview_sha256=(current_preview or {}).get("preview_sha256"), at=now,
+                    mark_needs_review=False,
                 )
-
-                if (
-                    transition["automation_policy_version"]
-                    != AUTOMATION_POLICY_VERSION
-                ):
-                    result = self._blocked_apply(
-                        transition_id=transition_id,
-                        trigger=trigger,
-                        reasons=["preview_changed"],
-                        observed_preview_sha256=str(
-                            (current_preview or {}).get("preview_sha256") or ""
-                        )
-                        or None,
-                        at=now,
-                        mark_needs_review=True,
-                    )
-                    if not _caller_transaction:
-                        self.conn.commit()
-                    result["transition"] = self.get(transition_id)
-                    return result
+                if not _caller_transaction:
+                    self.conn.commit()
+                result["transition"] = self.get(transition_id)
+                return result
 
             if current_preview is None:
                 result = self._blocked_apply(

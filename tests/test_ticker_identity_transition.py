@@ -892,7 +892,8 @@ def test_automation_transition_approval_rejects_incoherent_or_stale_authority(
         conn.close()
 
 
-def test_v2_automation_transition_fails_closed_at_v3_apply(tmp_path):
+@pytest.mark.parametrize("old_policy", [True, False], ids=["retired", "last-active"])
+def test_unapplied_automation_receipt_cannot_authorize_tracking(tmp_path, old_policy):
     from src.ticker_identity_transition import TickerIdentityTransitionStore
 
     conn = _transition_connection(tmp_path)
@@ -909,11 +910,9 @@ def test_v2_automation_transition_fails_closed_at_v3_apply(tmp_path):
             preview=preview,
             approved_preview_sha256=preview["preview_sha256"],
         )
-        conn.execute(
-            "UPDATE ticker_identity_transitions SET automation_policy_version=? "
-            "WHERE transition_id=?",
-            ("trusted-lifecycle-automation-v2", transition["transition_id"]),
-        )
+        if old_policy:
+            conn.execute("UPDATE ticker_identity_transitions SET automation_policy_version=? WHERE transition_id=?",
+                         ("trusted-lifecycle-automation-v2", transition["transition_id"]))
         conn.commit()
         before = _profile_owned_rows(conn)
 
@@ -925,8 +924,8 @@ def test_v2_automation_transition_fails_closed_at_v3_apply(tmp_path):
         )
 
         assert result["status"] == "blocked"
-        assert result["block_reasons"] == ["preview_changed"]
-        assert result["transition"]["status"] == "needs_review"
+        assert result["block_reasons"] == ["fresh_provider_review_required"]
+        assert result["transition"]["status"] == "approved"
         assert _profile_owned_rows(conn) == before
     finally:
         conn.close()
@@ -1776,7 +1775,6 @@ def test_apply_and_reverse_append_truthful_activity_in_same_transaction(tmp_path
     conn = _transition_connection(tmp_path / "success")
     try:
         _seed_transferable_state(conn)
-        provenance = _seed_automation_authority(conn)
         preview = _build(
             conn,
             sources=(
@@ -1792,7 +1790,7 @@ def test_apply_and_reverse_append_truthful_activity_in_same_transaction(tmp_path
             id_factory=ids,
             clock=lambda: "2026-08-25T13:00:00Z",
         )
-        transition = store.approve_automation(
+        transition = store.approve(
             preview=preview,
             approved_preview_sha256=preview["preview_sha256"],
         )
@@ -1803,6 +1801,7 @@ def test_apply_and_reverse_append_truthful_activity_in_same_transaction(tmp_path
             trigger="scheduler",
         )
 
+        provenance = preview["assessment_fingerprint_sha256"]
         assert applied["status"] == "applied"
         activity = store.list_activity(limit=10)
         assert activity["count"] == 1
@@ -1830,8 +1829,8 @@ def test_apply_and_reverse_append_truthful_activity_in_same_transaction(tmp_path
                 "sa_alpha_picks_former",
             ],
             "state_sha256": applied["transition"]["after_snapshot_sha256"],
-            "rule_id": "lifecycle.simple_symbol_continuation",
-            "rule_version": "1",
+            "rule_id": None,
+            "rule_version": None,
             "decision_provenance_sha256": provenance,
             "occurred_at": "2026-08-25T13:00:00Z",
             "acknowledged_at": None,

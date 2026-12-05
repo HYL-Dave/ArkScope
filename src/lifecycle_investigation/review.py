@@ -1,8 +1,4 @@
-"""Human adoption of a model-authored finding through the governed writer.
-
-Preparing a packet never invents an accepted assessment. The eventual human
-decision and the immutable model/source journal have different authorship.
-"""
+"""Revalidate previously recorded human approvals; no new adoptions."""
 
 from datetime import timedelta
 import hashlib
@@ -11,16 +7,13 @@ import sqlite3
 
 from src.lifecycle_investigation.adoption import prepare_on_connection, read_on_connection, validated_read
 from src.lifecycle_investigation.schema import verify_journal
-from src.lifecycle_investigation.store import JournalError
-from src.lifecycle_journal_codec import canonical_json
 from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore
 from src.security_lifecycle_provider_authority import evidence_dict, validate_provider_material
 from src.security_lifecycle_provider_snapshot import instant
 from src.security_lifecycle_provider_store import ProviderCheckStore
 from src.security_lifecycle_review import (
-    _FINDING_FIELDS, _matching_transition, approved_preview, execute, now, packet_digest,
+    _FINDING_FIELDS, packet_digest,
 )
-from src.ticker_identity_transition import _sha256
 
 
 def assessment_id_for(run_id):
@@ -96,13 +89,6 @@ def _freshness(run, at):
     return () if times and all(when - timedelta(days=3) <= observed <= when for observed in times) else ("web_finding_stale",)
 
 
-def prepare(service, run_id, *, options):
-    web_read = validated_read(service.profile_db_path, run_id)
-    with service._profile_connection(write=False) as conn:
-        conn.execute("BEGIN")
-        return prepare_on_connection(service, conn, run_id=run_id, options=options, web_read=web_read)[0]
-
-
 def validated_adoption_read(service, *, assessment_id, conn=None):
     if conn is None:
         with service._profile_connection(write=False) as owned:
@@ -152,64 +138,3 @@ def investigation_transition_guard(conn, *, assessment, observation_sha256, tran
         blockers.append("web_observation_changed")
     blockers.extend(_freshness(run, at))
     return tuple(sorted(set(blockers)))
-
-
-def confirm(service, run_id, *, packet_sha256, action, options, before_write, acknowledge_source_gaps=False):
-    from src.ticker_identity_service import TickerIdentityConflict
-
-    _sha256("review_digest", packet_sha256)
-    if action not in {"terminal_delisting", "symbol_continuation"}:
-        raise ValueError("review_action")
-    before_write()
-    web_read = validated_read(service.profile_db_path, run_id)
-    before_write()
-    with service._profile_connection(write=True) as conn:
-        conn.row_factory = sqlite3.Row
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            run = read_on_connection(conn, run_id, validated=web_read)
-            if run.get("source_gaps") and acknowledge_source_gaps is not True:
-                raise JournalError("web_source_gaps_not_acknowledged")
-            store = service._store(conn)
-            identity = assessment_id_for(run_id)
-            existing = _matching_transition(store, case_id=run["case_id"], assessment_id=identity, action=action,
-                                            packet_sha256=packet_sha256, options=options)
-            if existing is not None:
-                transition_id = existing["transition_id"]
-                conn.rollback()
-            else:
-                packet, case, _ = prepare_on_connection(service, conn, run_id=run_id, options=options, web_read=web_read)
-                if packet["packet_sha256"] != packet_sha256 or packet["action"] != action:
-                    raise TickerIdentityConflict("review_changed")
-                if not packet["ready"]:
-                    raise ValueError("web_review_ineligible")
-                if acceptance_for(conn, identity) is not None:
-                    raise ValueError("web_acceptance_already_recorded")
-                at = now(service)
-                values = packet["assessment_material"]
-                investigation = SecurityLifecycleInvestigationStore(conn, id_factory=lambda prefix, ordinal: identity if prefix == "sla" else f"{prefix}_{hashlib.sha256(f'{run_id}:{prefix}:{ordinal}'.encode()).hexdigest()[:32]}")
-                before_write()
-                # A real attended-source anchor, inside this same rollback boundary.
-                investigation._upsert_case_row(case["case_id"], (case["source"], case["source_ref"], case["ticker"]), at=at)
-                investigation.create_assessment(
-                    **{key: values[key] for key in (*_FINDING_FIELDS, "case_id", "author", "observation_fingerprint_sha256")},
-                    citations=[{"reference_kind": "observation", "cited_content_sha256": packet["observation_fingerprint_sha256"]}],
-                    at=at, _caller_transaction=True,
-                )
-                assessment = investigation.accept_assessment(identity, observation_fingerprint_sha256=packet["observation_fingerprint_sha256"],
-                    acceptance_authority="human", at=at, _caller_transaction=True)
-                conn.execute("INSERT INTO lifecycle_investigation_acceptances VALUES (?,?,?,?,?,?)",
-                             (identity, run_id, canonical_json(packet), packet_sha256, "attended_user", at))
-                investigation.generate_action_proposals(case_id=case["case_id"], observation_fingerprint_sha256=packet["observation_fingerprint_sha256"],
-                    sources_by_ticker={case["ticker"]: packet["active_sources"]}, at=at, _caller_transaction=True)
-                confirmation = {"version": 1, "packet_sha256": packet_sha256, "actor": "attended_user", "action": action, "confirmed_at": at, "packet": packet}
-                preview = approved_preview(conn, packet=packet, case=case, assessment=assessment, confirmation=confirmation, at=at, web_read=web_read)
-                transition = store._approve(preview=preview, approved_preview_sha256=preview["preview_sha256"], automation=False,
-                    _caller_transaction=True, web_read=web_read)
-                transition_id = transition["transition_id"]
-                before_write()
-                conn.commit()
-        except BaseException:
-            conn.rollback()
-            raise
-    return execute(service, transition_id, before_write=before_write, web_read=web_read)

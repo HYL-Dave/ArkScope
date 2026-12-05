@@ -60,14 +60,16 @@ def _assess_snapshot(conn, check, *, sources, at):
     if not claim.should_execute:
         matching = [item for item in state["assessment_history"]
                     if item["automation_run_id"] == claim.run_id and not item["stale"]]
+        if claim.status in {"failed", "blocked"}:
+            raise ValueError("provider_recheck_required")
         if claim.status != "succeeded" or not matching:
             raise ValueError("provider_review_unavailable")
         return case_id, matching[0]["assessment_id"]
 
     run_id = claim.run_id
-    finalized_evidence = claim.status == "succeeded"
+    assessment_id = None
     try:
-        if finalized_evidence:
+        if claim.status == "succeeded":
             decision, provenance = persisted_terminal_decision(store.get_automation_run(run_id))
         else:
             def preview(request):
@@ -82,7 +84,6 @@ def _assess_snapshot(conn, check, *, sources, at):
             if completed.status != "succeeded":
                 raise ValueError("provider_review_ineligible")
             provenance = completed.decision_provenance_sha256
-            finalized_evidence = True
         assessment_id = create_automation_assessment(store=store, run_id=run_id, decision=decision,
             observation_fingerprint_sha256=fingerprint, at=at)
         # Accept the evidence assessment, not a tracking change. Only the separate
@@ -101,7 +102,8 @@ def _assess_snapshot(conn, check, *, sources, at):
         kernel.complete_terminal_finalization(run_id=run_id, decision_provenance_sha256=provenance)
         return case_id, assessment_id
     except Exception:
-        if finalized_evidence:
+        # Only completed assessments have a finalization backoff record. Saved evidence alone is retryable.
+        if assessment_id is not None:
             kernel.record_terminal_finalization_failure(run_id=run_id, code="finalization_failed", at=at)
         raise
     finally:

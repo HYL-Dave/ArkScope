@@ -255,6 +255,8 @@ def _matching_transition(store, *, case_id, assessment_id, action, packet_sha256
     if row is None:
         return None
     transition = store.get(str(row[0]))
+    if transition["approval_authority"] == "automation_policy" and transition["status"] in {"approved", "needs_review"}:
+        raise ValueError("fresh_provider_review_required")
     if "review_confirmation" not in transition["approved_preview"]:
         return None
     confirmation = confirmation_for(transition)
@@ -301,6 +303,9 @@ def execute(service, transition_id, *, before_write, trigger="attended_user", we
             before_write()
         conn.execute("BEGIN IMMEDIATE")
         transition = store.get(transition_id)
+        if transition["approval_authority"] == "automation_policy" and transition["status"] in {"approved", "needs_review"}:
+            conn.rollback()
+            raise ValueError("fresh_provider_review_required")
         confirmation = confirmation_for(transition)
         if transition["status"] != "approved" or transition["execute_on"] > service._new_york_date():
             conn.rollback()
@@ -345,6 +350,8 @@ def confirm(service, case_id, *, assessment_id, packet_sha256, action, options, 
                 transition_id = existing["transition_id"]
                 conn.rollback()
             else:
+                if web_read is not None:
+                    raise ValueError("fresh_provider_review_required")
                 packet, case, assessment = prepare_on_connection(service, conn, case_id=case_id, assessment_id=assessment_id, options=options, web_read=web_read)
                 if packet["packet_sha256"] != packet_sha256 or packet["action"] != action:
                     raise TickerIdentityConflict("review_changed")

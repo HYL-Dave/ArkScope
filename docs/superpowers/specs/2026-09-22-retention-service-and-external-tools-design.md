@@ -50,7 +50,6 @@ Owners: [Desktop](../../../apps/arkscope-desktop/main.js),
 [internal bridge](../../../src/auth_drivers/claude_code_sdk_driver.py),
 [news schema](../../../src/news_normalized/schema.py),
 [projection](../../../src/news_normalized/legacy_projection.py),
-[investigation readers](../../../src/lifecycle_investigation/news.py),
 [SA store](../../../src/sa_capture_store.py).
 
 ## A. Recent News Search And Selective Retention (P2)

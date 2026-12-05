@@ -1017,7 +1017,7 @@ def test_due_runner_is_provider_free_and_concurrent_ticks_apply_once(
         ).fetchall() == [("already_applied", 1), ("applied", 1)]
 
 
-def test_deferred_transition_is_reapplied_after_policy_is_re_enabled(
+def test_neither_daily_nor_explicit_scheduler_can_reapply_a_policy_receipt(
     tmp_path,
     monkeypatch,
 ):
@@ -1050,40 +1050,19 @@ def test_deferred_transition_is_reapplied_after_policy_is_re_enabled(
     )
     now = datetime(2026, 8, 25, 13, 0, tzinfo=timezone.utc)
 
-    deferred = scheduler.run_due_ticker_identity_transitions(
-        allow_automation_approved=True,
-        transition_mutation_allowed=lambda: False,
-        now=now,
-    )
-
-    assert deferred["status"] == "deferred"
-    assert deferred["deferred_transition_ids"] == [transition_id]
+    daily = scheduler.run_due_ticker_identity_transitions(
+        allow_automation_approved=False, transition_mutation_allowed=lambda: False, now=now)
+    assert daily["status"] == "succeeded" and daily["due"] == 0
+    for old_switch in (False, True):
+        refused = scheduler.run_due_ticker_identity_transitions(
+            allow_automation_approved=True, transition_mutation_allowed=lambda: old_switch, now=now)
+        assert refused["applied"] == 0
+        assert refused["failed_transition_ids"] == [transition_id]
     with sqlite3.connect(profile_path) as conn:
-        assert conn.execute(
-            "SELECT status FROM ticker_identity_transitions WHERE transition_id=?",
-            (transition_id,),
-        ).fetchone() == ("approved",)
-        assert conn.execute(
-            "SELECT COUNT(*) FROM ticker_identity_transition_attempts "
-            "WHERE transition_id=?",
-            (transition_id,),
-        ).fetchone() == (0,)
-
-    applied = scheduler.run_due_ticker_identity_transitions(
-        allow_automation_approved=True,
-        transition_mutation_allowed=lambda: True,
-        now=now,
-    )
-
-    assert applied["status"] == "succeeded"
-    assert applied["applied"] == 1
-    assert applied["failed_transition_ids"] == []
-    assert applied["deferred_transition_ids"] == []
-    with sqlite3.connect(profile_path) as conn:
-        assert conn.execute(
-            "SELECT status FROM ticker_identity_transitions WHERE transition_id=?",
-            (transition_id,),
-        ).fetchone() == ("applied",)
+        assert conn.execute("SELECT status, approval_authority FROM ticker_identity_transitions WHERE transition_id=?",
+                            (transition_id,)).fetchone() == ("approved", "automation_policy")
+        assert conn.execute("SELECT count(*) FROM ticker_identity_transition_attempts WHERE transition_id=?",
+                            (transition_id,)).fetchone() == (0,)
 
 
 def test_due_runner_with_no_identity_component_creates_nothing(tmp_path, monkeypatch):

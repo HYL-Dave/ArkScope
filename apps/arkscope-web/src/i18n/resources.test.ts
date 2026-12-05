@@ -126,9 +126,9 @@ describe("bundled i18n resources", () => {
       home: 23,
       watchlist: 71,
       universe: 38,
-      lifecycle: 614,
+      lifecycle: 591,
       alphaTracking: 34,
-        news: 88,
+      news: 88,
       tickerDetail: 89,
       aiCard: 70,
       tags: 7,
@@ -422,7 +422,7 @@ describe("bundled i18n resources", () => {
       expect.soft(explore, `${locale}.explore`).toBeDefined();
       if (!explore || typeof explore !== "object" || Array.isArray(explore)) continue;
       const flattened = flattenResource(explore as ResourceTree);
-      expect(flattened.size, `${locale}.explore`).toBe(1833);
+      expect(flattened.size, `${locale}.explore`).toBe(1770);
       for (const path of [
         "errors.operations.watchlistDeleteList",
         "watchlist.emptyListWithArchivedHint",
@@ -445,7 +445,6 @@ describe("bundled i18n resources", () => {
         "universe.summaryCounts.other",
         "universe.importSummarySeparator",
         "lifecycle.sections.auditDetails",
-        "lifecycle.dispositionReasons.archivedFiling",
         "lifecycle.states.llmDerived",
         "lifecycle.trackingSources.saAlphaPicksFormer",
         "lifecycle.translation.viewMode",
@@ -898,9 +897,9 @@ describe("bundled i18n resources", () => {
     const expectedCounts = {
       common: 80,
       shell: 55,
-      settings: 1525,
+      settings: 1521,
       research: 251,
-      explore: 1833,
+      explore: 1770,
       portfolio: 374,
       system: 24,
     } as const;
@@ -984,7 +983,7 @@ describe("bundled i18n resources", () => {
           total += actual;
         }
       }
-      expect(total, `${locale}.total`).toBe(4142);
+      expect(total, `${locale}.total`).toBe(4075);
       const research = flattenResource(localeResources.research as ResourceTree);
       expect(research.get("workspace.chooseSupportedEffort")).toBeTruthy();
       expect(research.get("workspace.stopping")).toBeTruthy();
@@ -1583,10 +1582,6 @@ describe("bundled i18n resources", () => {
       "newsStorage.requestTimeout",
       "newsStorage.collectionFailed",
       "dataStorage.lifecycle.summary.diagnostics",
-      "models.tasks.lifecycleInvestigation.label",
-      "models.tasks.lifecycleInvestigation.description",
-      "models.test.connectionAndFormat",
-      "models.test.connectionAndFormatSucceeded",
       ...[
         "scope", "preview", "gaps", "ticker", "reason", "firstBar", "missingDates", "none",
         "beforeFirst", "noHistory", "missing", "partialBars", "confirmTitle", "confirm", "close",

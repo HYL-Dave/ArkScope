@@ -145,7 +145,7 @@ def _review_envelope(response, *, model, schema, max_output_tokens, max_output_b
     from pydantic import TypeAdapter
     from src.sa.article_review_route import Identifier, ReviewUnavailable, _json
     from .article_review_openai_api import _validate_response_structure
-    from .lifecycle_web_models import WebModelError, validate_output
+    from .structured_model_result import WebModelError, validate_output
     from src.sa.article_review_failures import classify_failure
 
     # Official registrations use public Responses, not the legacy Web model policy.

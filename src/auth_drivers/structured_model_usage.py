@@ -1,6 +1,6 @@
 """Reported token scopes, separate from billing and investigation success."""
 
-from src.auth_drivers.lifecycle_web_models import WebModelError, require_response_model
+from src.auth_drivers.structured_model_result import WebModelError, require_response_model
 
 
 TOKEN_FIELDS = ("input_tokens", "output_tokens")

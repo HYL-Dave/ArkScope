@@ -323,7 +323,6 @@ def runtime_config(
         "card_synthesis": task_route("card_synthesis", route_store=route_store).model_dump(),
         "card_translation": task_route("card_translation", route_store=route_store).model_dump(),
         "ai_research": task_route("ai_research", route_store=route_store).model_dump(),
-        "lifecycle_investigation": task_route("lifecycle_investigation", route_store=route_store).model_dump(),
         "sa_article_classification": task_route("sa_article_classification", route_store=route_store).model_dump(),
         "sa_review_summary": task_route("sa_review_summary", route_store=route_store).model_dump(),
         "research_runtime": resolve_research_runtime(store=runtime_store).model_dump(),

@@ -7,8 +7,14 @@ NOTICE = ('Issuer Old Inc OLD common stock on NASDAQ (the "Company Stock").\n'
           'Trading in the Company Stock ceased on September 1, 2026, when the listing ended.')
 
 
+def capture_text(text, **fields):
+    import hashlib
+    return {"text": text, "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
+            "title": None, "publisher": None, "published_at": None, "corpus": "web", "mime_type": "text/plain", **fields}
+
+
 def material(text=NOTICE):
-    from src.lifecycle_investigation.sources import capture_text, source_passages
+    from src.lifecycle_investigation.sources import source_passages
     source = capture_text(text, url="https://issuer.example/notice", retrieved_at="2026-09-08T00:00:00Z", coverage="full_text")
     passages = source_passages("source-1", source)
     return source, passages
@@ -94,13 +100,6 @@ def test_announced_acquisition_or_planned_delisting_never_stops_collection(kind,
     assert result["action"] is None
 
 
-def test_syndicated_local_and_web_copies_are_one_source():
-    from src.lifecycle_investigation.sources import same_source
-    source, _ = material()
-    assert same_source(source, {**source, "corpus": "news"})
-    assert same_source({**source, "syndication_key": "abc"}, {**source, "url": "https://copy.example/notice", "syndication_key": "abc"})
-
-
 def test_common_share_synonym_and_omitted_legal_suffix_keep_the_same_instrument():
     from src.lifecycle_investigation.findings import validate_finding
     source, passages = material(NOTICE.replace("Issuer Old Inc", "Issuer Old").replace("common stock", "common shares"))
@@ -155,45 +154,6 @@ def test_instrument_synonyms_cannot_cross_security_classes(instrument):
     assert validate_finding(expected, finding, {"source-1": source}, {p["passage_id"] for p in passages})["action"] is None
 
 
-def test_target_event_passages_precede_navigation_and_query_is_effective():
-    from src.lifecycle_investigation.sources import select_passages
-    source, _ = material("\n".join(["NASDAQ trading news menu" for _ in range(100)]) + "\n" + NOTICE)
-    selected = select_passages("source-1", source, ticker="OLD", issuer_name="Issuer Old Inc")
-    assert any("Company Stock ceased" in p["text"] for p in selected["passages"])
-    queried = select_passages("source-1", source, ticker="OLD", query="ceased")
-    assert "ceased" in queried["passages"][0]["text"]
-
-
-def test_small_fragmented_notice_initial_context_preserves_complete_document():
-    from src.lifecycle_investigation.sources import capture_text, select_passages, source_passages
-    fixture = json.loads((Path(__file__).parent / "fixtures/lifecycle_ta_full_notice_v2.json").read_text())
-    source = capture_text(fixture["text"], url=fixture["url"], retrieved_at=fixture["retrieved_at"], coverage=fixture["coverage"])
-    assert source["text_sha256"] == fixture["text_sha256"]
-    complete = source_passages("source-1", source)
-    assert len(complete) == 262
-    selected = select_passages("source-1", source, ticker="TA", issuer_name="TravelCenters of America Inc.")
-    assert selected["passages"] == complete
-    assert selected["input_coverage"] == "full_text" and selected["next_offset"] is None
-    assert any("May 15, 2023" in p["text"] for p in selected["passages"])
-    # An explicit page request still works and never renumbers citations.
-    page = select_passages("source-1", source, ticker="TA", query="Company Stock", limit=1)
-    assert len(page["passages"]) == 1 and page["next_offset"] == 1
-    assert page["passages"][0] in complete
-
-
-def test_large_document_keeps_unselected_passages_inspectable_without_truncation():
-    from src.lifecycle_investigation.sources import select_passages, source_passages
-    source, _ = material("\n".join(["OLD NASDAQ common stock navigation" for _ in range(1000)]) + "\n" + NOTICE)
-    first = select_passages("source-1", source, ticker="OLD")
-    assert first["input_coverage"] == "selected_passages"
-    assert first["next_offset"] == 12 and len(first["passages"]) == 12
-    second = select_passages("source-1", source, ticker="OLD", offset=first["next_offset"])
-    assert not ({p["passage_id"] for p in first["passages"]} & {p["passage_id"] for p in second["passages"]})
-    queried = select_passages("source-1", source, ticker="OLD", query="ceased")
-    assert "ceased" in queried["passages"][0]["text"]
-    assert len(source_passages("source-1", source)) == 1002
-
-
 def test_wrapped_event_sentence_binds_its_adjacent_date_but_not_a_new_sentence():
     from src.lifecycle_investigation.findings import validate_finding
     for ending, accepted in (("on", True), ("yesterday.", False)):
@@ -230,7 +190,7 @@ def test_unknown_exact_date_is_a_visible_limitation_not_a_material_conflict():
 
 @pytest.mark.parametrize("variant", ("actual_public_fragments", "different_security", "unrelated_date"))
 def test_real_ta_notice_requires_its_stock_definition_and_wrapped_event_date(variant):
-    from src.lifecycle_investigation.sources import capture_text, source_passages
+    from src.lifecycle_investigation.sources import source_passages
     from src.lifecycle_investigation.findings import validate_finding
     from src.lifecycle_investigation.target import Target
     fixture = json.loads((Path(__file__).parent / "fixtures/lifecycle_ta_wrapped_notice_v2.json").read_text())

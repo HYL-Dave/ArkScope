@@ -56,7 +56,6 @@ is approved in phases. No historical correction or body collection is authorized
 | Detail candidates and incident interval queries | Include date-only rows whose possible publication interval overlaps the requested interval. Never substitute fetched time for a missing publication time. Body presence is independent of precision. |
 | `sa_tools.get_sa_feed`, list/search tools | Identical overlap filtering for search and pagination; date facets use the local calendar date. Unknown rows cannot establish membership in a publication-time window. |
 | `sa_digest_tools` | Same overlap rule and precision fields; uncertain time remains visible to the model. |
-| `lifecycle_investigation.news` | Identical SQL/Python ordering for paginated mixed-precision results; search/read retain date, precision, source and zone. Reobservation timestamps do not invalidate a research candidate. |
 | Investigation source journal, findings, history/API/App | Preserve semantic date precision through source capture, citations and history. Date-only history is displayed with time unknown. |
 | `/sa/feed`, `/sa/market-news`, DAL | Pass through the common evidence contract; no independent timezone inference. |
 | Tool registry, OpenAI/Anthropic adapters, Claude MCP bridge | Existing public-JSON serialization preserves evidence fields. Descriptions identify date precision. No new tools, harness changes or remote calls. |

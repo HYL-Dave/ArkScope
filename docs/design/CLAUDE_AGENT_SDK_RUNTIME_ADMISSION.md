@@ -98,10 +98,7 @@ recorded as successful subscription authentication.
 
 The shipped posture uses `dontAsk` and does not use bypass permissions. A
 `PreToolUse` hook is not part of the shipped path for research/structured output;
-the Python MCP bridge retains its independent exact allowlist. The separate
-`lifecycle_web_claude` consumer intentionally allows only WebSearch in its search
-phase (no tools in analysis), with an exact PreToolUse hook and no MCP servers.
-That existing exception is neither removed nor broadened by this upgrade.
+the Python MCP bridge retains its independent exact allowlist. The former standalone lifecycle search adapter is retired.
 
 These controls constrain the Claude Code tool, configuration, and inherited
 secret surface. This does not constitute an OS sandbox: the SDK child still has

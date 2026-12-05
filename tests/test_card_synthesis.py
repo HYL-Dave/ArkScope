@@ -170,7 +170,7 @@ def test_translate_text_uses_fixed_translation_shape_without_card_model(monkeypa
     assert kwargs["model_timeout_s"] == 123
 
 
-@pytest.mark.parametrize("task", ["card_synthesis","card_translation","sa_article_classification","sa_review_summary","lifecycle_investigation"])
+@pytest.mark.parametrize("task", ["card_synthesis","card_translation","sa_article_classification","sa_review_summary"])
 def test_fixed_route_requires_saved_model_and_effort(task, tmp_path, monkeypatch):
     from src.agents import config
     from src.model_route_store import ModelRouteStore

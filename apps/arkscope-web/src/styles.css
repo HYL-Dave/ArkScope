@@ -3881,10 +3881,9 @@ a.news-title:hover { color: var(--accent); text-decoration: underline; }
 .sec-citation-observation dd { margin: 0; overflow-wrap: anywhere; }
 
 .investigation-view { width: 100%; min-width: 0; }
-.investigation-view .lifecycle-commands, .investigation-runtime .lifecycle-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 0; }
-.investigation-view .lifecycle-commands > .ui-button, .investigation-runtime .lifecycle-commands > .ui-button { width: auto; max-width: 100%; }
-.investigation-view .lifecycle-commands > .ui-icon-button, .investigation-runtime .lifecycle-commands > .ui-icon-button { width: var(--control-height-default); flex: 0 0 var(--control-height-default); }
-.investigation-runtime input:disabled { opacity: .55; cursor: not-allowed; }
+.investigation-view .lifecycle-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 0; }
+.investigation-view .lifecycle-commands > .ui-button { width: auto; max-width: 100%; }
+.investigation-view .lifecycle-commands > .ui-icon-button { width: var(--control-height-default); flex: 0 0 var(--control-height-default); }
 .investigation-panel .lifecycle-current-facts > div { grid-template-columns: minmax(90px, 150px) minmax(0, 1fr); }
 .investigation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .investigation-heading h2 { font-size: 20px; margin: 0 0 16px; }
@@ -3900,8 +3899,8 @@ a.news-title:hover { color: var(--accent); text-decoration: underline; }
 .investigation-result, .investigation-review { padding: 18px 0; border-top: 1px solid var(--border); margin-top: 18px; }
 .investigation-result h4, .investigation-review h4 { font-size: 16px; margin: 0 0 10px; }
 .investigation-conclusion { line-height: 1.7; white-space: pre-wrap; }
-.investigation-panel details, .investigation-history, .investigation-runtime { border-top: 1px solid var(--border); padding: 12px 0; }
-.investigation-panel summary, .investigation-history summary, .investigation-runtime summary { cursor: pointer; }
+.investigation-panel details, .investigation-history { border-top: 1px solid var(--border); padding: 12px 0; }
+.investigation-panel summary, .investigation-history summary { cursor: pointer; }
 .investigation-panel blockquote { margin: 10px 0; padding-left: 12px; border-left: 2px solid var(--border); white-space: pre-wrap; line-height: 1.6; }
 .investigation-evidence article { padding: 14px 0; border-bottom: 1px solid var(--border); }
 .investigation-evidence a { display: inline-flex; align-items: center; gap: 6px; }
@@ -3910,8 +3909,6 @@ a.news-title:hover { color: var(--accent); text-decoration: underline; }
 .investigation-stats dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
 .investigation-progress { max-height: 260px; overflow: auto; font-size: 12px; padding-left: 20px; }
 .investigation-progress li { margin: 8px 0; }
-.investigation-runtime-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-top: 16px; }
-.investigation-runtime input[type="number"] { width: 100%; }
 .investigation-history { margin-top: 24px; }
 .investigation-empty { color: var(--muted); }
 .investigation-review .field { max-width: 240px; margin-bottom: 12px; }
@@ -3919,7 +3916,7 @@ a.news-title:hover { color: var(--accent); text-decoration: underline; }
   .investigation-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .investigation-targets select { height: 144px; }
   .investigation-panel { padding-left: 0; border-left: 0; border-top: 1px solid var(--border); padding-top: 16px; }
-  .investigation-stats, .investigation-runtime-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .investigation-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .investigation-listings, .investigation-pending { border-top: 1px solid var(--border); padding: 16px 0; margin-top: 16px; }
 .investigation-listing-facts { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; font-size: 13px; overflow-wrap: anywhere; }

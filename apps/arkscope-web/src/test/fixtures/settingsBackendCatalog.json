@@ -39,13 +39,6 @@
         "description": "The interactive AI 研究 surface.",
         "default_provider": "openai",
         "recommended_model": "gpt-6.1-terra"
-      },
-      {
-        "id": "lifecycle_investigation",
-        "label": "Lifecycle Investigation",
-        "description": "Establish the tracked security's trading status, symbol continuity, and effective timing.",
-        "default_provider": "anthropic",
-        "recommended_model": "claude-sonnet-5-5"
       }
     ],
     "models": [
@@ -485,14 +478,6 @@
         "effort": "xhigh",
         "source": "default",
         "warning": null
-      },
-      "lifecycle_investigation": {
-        "task": "lifecycle_investigation",
-        "provider": "anthropic",
-        "model": "",
-        "effort": "",
-        "source": "unconfigured",
-        "warning": "model_required"
       },
       "sa_article_classification": {
         "task": "sa_article_classification",
@@ -1221,214 +1206,6 @@
           "cache_state": "never_discovered",
           "discovered_at": null
         },
-        "lifecycle_investigation": {
-          "current_provider": "anthropic",
-          "providers": {
-            "openai": {
-              "executable": true,
-              "reason_code": null,
-              "models": [
-                {
-                  "id": "gpt-6.2-astra",
-                  "label": "GPT-6.2 Astra",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_entitlement_unverified",
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                {
-                  "id": "gpt-6.2-sol",
-                  "label": "GPT-6.2 Sol",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_entitlement_unverified",
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                {
-                  "id": "gpt-6-astra",
-                  "label": "GPT-6 Astra",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": true,
-                  "reason_code": null,
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                {
-                  "id": "gpt-6.1-sol",
-                  "label": "GPT-6.1 Sol",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_entitlement_unverified",
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                {
-                  "id": "gpt-6.1-terra",
-                  "label": "GPT-6.1 Terra",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_entitlement_unverified",
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "none",
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                {
-                  "id": "gpt-6-luna",
-                  "label": "GPT-6 Luna",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": true,
-                  "reason_code": null,
-                  "thinking_mode": "none",
-                  "effort_options": [
-                    "none",
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                }
-              ],
-              "cache_state": "never_discovered",
-              "discovered_at": null
-            },
-            "anthropic": {
-              "executable": true,
-              "reason_code": null,
-              "models": [
-                {
-                  "id": "claude-fable-5-2",
-                  "label": "Claude Fable 5.2",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": true,
-                  "reason_code": null,
-                  "thinking_mode": "adaptive_always_on",
-                  "effort_options": [
-                    "max",
-                    "xhigh",
-                    "high",
-                    "medium",
-                    "low"
-                  ]
-                },
-                {
-                  "id": "claude-sonnet-5-5",
-                  "label": "Claude Sonnet 5.5",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_auth_unverified",
-                  "thinking_mode": "adaptive_default_on",
-                  "effort_options": [
-                    "max",
-                    "xhigh",
-                    "high",
-                    "medium",
-                    "low"
-                  ]
-                },
-                {
-                  "id": "claude-opus-5-5",
-                  "label": "Claude Opus 5.5",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": true,
-                  "reason_code": null,
-                  "thinking_mode": "adaptive_always_on",
-                  "effort_options": [
-                    "max",
-                    "xhigh",
-                    "high",
-                    "medium",
-                    "low"
-                  ]
-                },
-                {
-                  "id": "claude-haiku-5-5",
-                  "label": "Claude Haiku 5.5",
-                  "status": "seed",
-                  "visible_to_credential": null,
-                  "eligible": false,
-                  "reason_code": "model_entitlement_unverified",
-                  "thinking_mode": "adaptive_default_on",
-                  "effort_options": [
-                    "max",
-                    "xhigh",
-                    "high",
-                    "medium",
-                    "low"
-                  ]
-                }
-              ],
-              "cache_state": "never_discovered",
-              "discovered_at": null
-            }
-          },
-          "verified": [],
-          "advanced": [
-            {
-              "id": "claude-fable-5-2",
-              "label": "Claude Fable 5.2",
-              "badge": "seed"
-            },
-            {
-              "id": "claude-sonnet-5-5",
-              "label": "Claude Sonnet 5.5",
-              "badge": "seed"
-            },
-            {
-              "id": "claude-opus-5-5",
-              "label": "Claude Opus 5.5",
-              "badge": "seed"
-            },
-            {
-              "id": "claude-haiku-5-5",
-              "label": "Claude Haiku 5.5",
-              "badge": "seed"
-            }
-          ],
-          "cache_state": "never_discovered",
-          "discovered_at": null
-        },
         "sa_article_classification": {
           "current_provider": "anthropic",
           "providers": {
@@ -1952,14 +1729,6 @@
       "source": "default",
       "warning": null
     },
-    "lifecycle_investigation": {
-      "task": "lifecycle_investigation",
-      "provider": "anthropic",
-      "model": "",
-      "effort": "",
-      "source": "unconfigured",
-      "warning": "model_required"
-    },
     "sa_article_classification": {
       "task": "sa_article_classification",
       "provider": "anthropic",
@@ -1978,8 +1747,8 @@
     },
     "research_runtime": {
       "max_tool_calls": 60,
-      "session_timeout_s": 900.0,
-      "per_tool_timeout_s": 45.0,
+      "session_timeout_s": 900,
+      "per_tool_timeout_s": 45,
       "source": "default",
       "db_saved": false,
       "warning": null
@@ -1987,21 +1756,21 @@
     "fixed_task_runtime": {
       "card_synthesis": {
         "task": "card_synthesis",
-        "model_timeout_s": 900.0,
+        "model_timeout_s": 900,
         "source": "default",
         "db_saved": false,
         "warning": null
       },
       "card_translation": {
         "task": "card_translation",
-        "model_timeout_s": 900.0,
+        "model_timeout_s": 900,
         "source": "default",
         "db_saved": false,
         "warning": null
       },
       "sa_article_classification": {
         "task": "sa_article_classification",
-        "model_timeout_s": 1800.0,
+        "model_timeout_s": 1800,
         "source": "default",
         "db_saved": false,
         "warning": null

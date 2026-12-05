@@ -692,14 +692,9 @@ def _closed_single_statement(sql):
 _REVIEWED = {
     # Tuple-returning _fresh_statements/_v1_migration_statements: calibration
     # CREATE/ALTER and fixed calibration-table INSERT/UPDATE only.
-    # Rechecked after lifespan gained SA composition; calibration SQL and its
-    # call are unchanged, but the caller and enclosing module are proof inputs.
+    # Removing the model investigator's shutdown changes the caller module, not the calibration SQL.
     "src.investor_profile_calibration_schema.migrate_calibration_schema": {
-        "2a0f541e4e8a333cb5a8480c1b4216a4afcf5abfc1cdf780c7c3238aa81a2a9a",
-    },
-    # Finite TABLES/INDEXES/TRIGGERS; trigger bodies only SELECT RAISE.
-    "src.lifecycle_investigation.schema._install_on_connection": {
-        "466bd07e6805f8b6c3d6394e607a160d34b2e1202cde62969fe935ba408bd57e",
+        "ecfa3927ae1506c121d49f416e12dd73eca5310a1ee7aff54abff829b25e65a7",
     },
     # Three local list_* callers build SELECTs. Exact callers and their
     # modules are inputs; an additional SQL caller is not accepted.
@@ -735,9 +730,9 @@ _REVIEWED = {
     "src.sa_capture_store._initialize_empty_store": {
         "29c5dd12c798afc54c8099c0c3252808e0ea9cc0b3236bb431db2fd991ccf90d",
     },
-    # Every appended probe has EXPLAIN, including the dynamic UPDATE probe.
+    # Every probe has EXPLAIN. Removing the old controller.start call changes two ambiguous AST inputs here and in _drop_owned.
     "src.sec_research.maintenance._dependencies": {
-        "ba1fe66142934536a883e41dd74c25771d5365b4ab0864019aafebc15caa45e4",
+        "1acebb65af64a5063dd9f1eb1f328e44cd5e8911b5a79b0b562f4a7ad58a1ad3",
     },
     # Recreates schema._DDL["sec_research_objects_no_delete"][2]: RAISE
     # trigger only. Its separately imported schema is an explicit input.
@@ -750,7 +745,7 @@ _REVIEWED = {
     },
     # Fixed DROP INDEX/TABLE/TRIGGER roots; not INSERT/UPDATE/DELETE/REPLACE.
     "src.sec_research.schema_admin._drop_owned": {
-        "39f9f97d22d7909e25e0f7a10cf364a6a8755f5f2339f41a05206c3da368f148",
+        "999207029b8af05c9400a006638a2280b02cc57ef5d3621e0ee8092e72a457fb",
     },
     # Installs the same imported, finite SEC _DDL map as schema.install.
     "src.sec_research.schema_admin.apply_schema_reset": {

@@ -45,7 +45,7 @@ def test_sonnet55_is_a_known_current_task_route(task, effort):
 
 def test_only_interactive_research_has_a_provider_fallback(clean_config, tmp_path):
     store = ModelRouteStore(tmp_path / "routes.db")
-    for task in ("card_translation", "lifecycle_investigation"):
+    for task in ("card_translation",):
         route = config.task_route(task, route_store=store)
         assert (route.provider, route.model, route.source) == (
             "anthropic", "", "unconfigured",
@@ -184,7 +184,6 @@ def test_sonnet55_api_channel_is_not_claimed_live_verified():
 def test_sonnet55_subscription_channel_is_admitted_after_product_smoke(task):
     from src.model_capabilities import capability_for
     from src.model_effective import task_auth_executable
-    from src.security_lifecycle_web_contract import validate_selection
 
     capability = capability_for("claude-sonnet-5-5")
     if task == "sa_article_classification":
@@ -192,8 +191,6 @@ def test_sonnet55_subscription_channel_is_admitted_after_product_smoke(task):
     else:
         assert task_auth_executable(task, "anthropic", "claude_code_oauth", capability) is True
     assert task_auth_executable(task, "anthropic", "api_key", capability) is False
-    selection = validate_selection("anthropic", "claude_code_oauth", "claude-sonnet-5-5", "local:7")
-    assert selection.model == "claude-sonnet-5-5"
 
 
 def test_auxiliary_model_defaults_use_sonnet55():

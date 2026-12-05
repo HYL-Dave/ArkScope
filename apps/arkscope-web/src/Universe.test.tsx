@@ -12,7 +12,7 @@ const apiMocks = vi.hoisted(() => ({
   getUniverse: vi.fn(),
   importUniverse: vi.fn(),
   setTickerHidden: vi.fn(),
-  getInvestigationTargets: vi.fn(), getInvestigationPreflight: vi.fn(), latestInvestigation: vi.fn(), getInvestigationProviders: vi.fn(), getInvestigationActions: vi.fn(),
+  getInvestigationTargets: vi.fn(), latestInvestigation: vi.fn(), getInvestigationProviders: vi.fn(), getInvestigationActions: vi.fn(),
 }));
 
 vi.mock("./api", async (importOriginal) => {
@@ -291,7 +291,6 @@ function requestCounts(): Record<RequestName, number> {
 
 beforeEach(async () => {
   apiMocks.getInvestigationTargets.mockResolvedValue([{ ticker: "QBTS" }]);
-  apiMocks.getInvestigationPreflight.mockResolvedValue({ ticker: "QBTS", available: false, reason: "selected_credential_unavailable", target: null, execution: null });
   apiMocks.latestInvestigation.mockResolvedValue(null);
   apiMocks.getInvestigationProviders.mockResolvedValue({ ticker: "QBTS", observations: { observed_at: null, listings: [], gaps: [] } });
   apiMocks.getInvestigationActions.mockResolvedValue([]);
@@ -633,17 +632,15 @@ describe("Universe localization", () => {
       .toContain("Security event investigation");
   });
 
-  it("forwards the exact Models Settings target from independent investigation setup", async () => {
+  it("keeps listing checks available without offering retired model settings", async () => {
     const onNavigateTarget = vi.fn();
     await mountUniverse({ onNavigateTarget });
     await click(buttonByText("標的事件調查", host!.querySelector('[role="tablist"]')!));
     await waitForText("QBTS");
     const settings = host!.querySelector<HTMLButtonElement>('.investigation-heading button[aria-label="調查設定"]');
-    expect(settings).not.toBeNull();
-    await click(settings!);
-    expect(onNavigateTarget).toHaveBeenCalledWith({
-      kind: "settings_section",
-      section: "models",
-    });
+    expect(settings).toBeNull();
+    await change(selectWithOption("QBTS"), "QBTS");
+    expect(host!.querySelector(".investigation-listings")).not.toBeNull();
+    expect(onNavigateTarget).not.toHaveBeenCalled();
   });
 });

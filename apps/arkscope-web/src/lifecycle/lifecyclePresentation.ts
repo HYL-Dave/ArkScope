@@ -23,7 +23,6 @@ import type {
   SecurityLifecycleWorkflowState,
   SecurityLifecycleDecisionTier,
   SecurityLifecycleDisposition,
-  SecurityLifecycleDispositionReason,
   SecurityLifecycleSourceFamilyState,
 } from "../api";
 import enExplore from "../i18n/resources/en/explore";
@@ -84,37 +83,6 @@ export function lifecycleDispositionLabel(
     exception_required: copy.exceptionRequired,
   };
   return labels[value] ?? lifecycleCopy(locale).states.unknownValue;
-}
-
-export function lifecycleDispositionReasonLabel(
-  value: SecurityLifecycleDispositionReason,
-  locale: LifecycleLocale,
-): string {
-  const copy = lifecycleCopy(locale).dispositionReasons;
-  return closedLifecycleLabel<SecurityLifecycleDispositionReason>(value, {
-    awaiting_initial_automation: copy.awaitingInitialAutomation,
-    archived_filing: copy.archivedFiling,
-    automation_running: copy.automationRunning,
-    waiting_effective_date: copy.waitingEffectiveDate,
-    waiting_market_confirmation: copy.waitingMarketConfirmation,
-    waiting_transition_revalidation: copy.waitingTransitionRevalidation,
-    retryable_source_unavailable: copy.retryableSourceUnavailable,
-    event_completion_not_confirmed: copy.eventCompletionNotConfirmed,
-    not_confirmed_as_of: copy.notConfirmedAsOf,
-    source_missing: copy.sourceMissing,
-    source_conflict: copy.sourceConflict,
-    ambiguous_event: copy.ambiguousEvent,
-    nonretryable_provider_failure: copy.nonretryableProviderFailure,
-    automation_failure: copy.automationFailure,
-    automation_finalization_failure: copy.automationFinalizationFailure,
-    resolved_no_change: copy.resolvedNoChange,
-    resolved_assessment: copy.resolvedAssessment,
-    transition_applied: copy.transitionApplied,
-    transition_reversed: copy.transitionReversed,
-    transition_cancelled: copy.transitionCancelled,
-    transition_needs_review: copy.transitionNeedsReview,
-    reviewed_inconclusive: copy.reviewedInconclusive,
-  }, locale);
 }
 
 export function lifecycleSourceFamilyStateLabel(

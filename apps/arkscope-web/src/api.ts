@@ -15,7 +15,7 @@ import {
 } from "./lifecycle/currentReviewContract";
 export { parseLifecycleReviewPacket, parseLifecycleReviewConfirmation } from "./lifecycle/currentReviewContract";
 export type { LifecycleReviewPacket, LifecycleReviewConfirmation } from "./lifecycle/currentReviewContract";
-import { parseInvestigationTargets, parseInvestigationRuntime, parseInvestigationRun, parseInvestigationPreflight, parseInvestigationProviders, parseInvestigationActions, parseInvestigationStart, type InvestigationRuntime } from "./lifecycle/investigationContract";
+import { parseInvestigationTargets, parseInvestigationRun, parseInvestigationProviders, parseInvestigationActions } from "./lifecycle/investigationContract";
 
 export interface ApiStatus {
   status: string;
@@ -60,7 +60,6 @@ export interface RuntimeConfig {
   card_translation: TaskRoute;
   ai_research: TaskRoute;
   // An older sidecar does not advertise the independent investigation task.
-  lifecycle_investigation?: TaskRoute;
   sa_article_classification?: TaskRoute;
   research_runtime: ResearchRuntimeSettings;
   // Optional while the desktop UI and sidecar can be on adjacent versions.
@@ -78,7 +77,7 @@ export interface ResearchRuntimeSettings {
 }
 
 export type ModelProvider = "anthropic" | "openai";
-export type ModelTask = "card_synthesis" | "card_translation" | "ai_research" | "lifecycle_investigation" | "sa_article_classification" | "sa_review_summary";
+export type ModelTask = "card_synthesis" | "card_translation" | "ai_research" | "sa_article_classification" | "sa_review_summary";
 
 export interface TaskRoute {
   task: ModelTask;
@@ -220,9 +219,8 @@ export interface ModelCatalog {
   current_model_ids?: string[];
   retired_model_ids?: string[];
   model_lifecycle?: ModelLifecycleFact[];
-  routes: Record<Exclude<ModelTask, "lifecycle_investigation" | "sa_article_classification" | "sa_review_summary">, TaskRoute> & {
+  routes: Record<Exclude<ModelTask, "sa_article_classification" | "sa_review_summary">, TaskRoute> & {
     sa_review_summary?: TaskRoute;
-    lifecycle_investigation?: TaskRoute;
     sa_article_classification?: TaskRoute;
   };
   credentials: Record<ModelProvider, ProviderCredential[]>;
@@ -2996,7 +2994,7 @@ export type SecurityLifecycleSourceFamilyState =
   | "unavailable"
   | "conflict";
 export type SecurityLifecycleDispositionReason =
-  | "awaiting_initial_automation"
+  | "awaiting_provider_check"
   | "archived_filing"
   | "automation_running"
   | "waiting_effective_date"
@@ -4042,43 +4040,15 @@ export async function confirmLifecycleReview(value: LifecycleReviewPacket) {
 export async function getInvestigationTargets() {
   return parseInvestigationTargets(await getJSON<unknown>("/security-lifecycle/investigations/targets"));
 }
-export async function getInvestigationPreflight(ticker: string, language: string) {
-  const result = parseInvestigationPreflight(await getJSON<unknown>(`/security-lifecycle/investigations/targets/${encodeURIComponent(ticker)}/preflight${lifecycleQuery({ language })}`));
-  if (result.ticker !== ticker) return invalidCurrentPayload(); return result;
-}
 export async function latestInvestigation(ticker: string) {
   const value = await getJSON<unknown>(`/security-lifecycle/investigations/targets/${encodeURIComponent(ticker)}/latest`);
   if (value === null) return null; const result = parseInvestigationRun(value);
   if (result.ticker !== ticker) return invalidCurrentPayload(); return result;
 }
-export async function startInvestigation(ticker: string, body: { preflight_sha256: string; request_key: string; language: string }) {
-  return parseInvestigationStart(await sendJSON<unknown>(`/security-lifecycle/investigations/targets/${encodeURIComponent(ticker)}/runs`, "POST", body));
-}
 export async function getInvestigation(runId: string) {
   const result = parseInvestigationRun(await getJSON<unknown>(`/security-lifecycle/investigations/runs/${encodeURIComponent(runId)}`));
   if (result.run_id !== runId) return invalidCurrentPayload(); return result;
 }
-export async function cancelInvestigation(runId: string) {
-  const result = parseInvestigationRun(await sendJSON<unknown>(`/security-lifecycle/investigations/runs/${encodeURIComponent(runId)}/cancel`, "POST"));
-  if (result.run_id !== runId) return invalidCurrentPayload(); return result;
-}
-export async function getInvestigationReview(runId: string, options: TickerIdentityTransitionPreviewOptions = {}) {
-  return parseLifecycleReviewPacket(await getJSON<unknown>(`/security-lifecycle/investigations/runs/${encodeURIComponent(runId)}/review${lifecycleQuery(options)}`));
-}
-export async function confirmInvestigation(runId: string, value: LifecycleReviewPacket, acknowledgeSourceGaps: boolean) {
-  const packet = parseLifecycleReviewPacket(value);
-  if (!packet.ready || !packet.action) return invalidCurrentPayload();
-  const result = parseLifecycleReviewConfirmation(await sendJSON<unknown>(`/security-lifecycle/investigations/runs/${encodeURIComponent(runId)}/confirm`, "POST",
-    { packet_sha256: packet.packet_sha256, action: packet.action, ...packet.options, acknowledge_source_gaps: acknowledgeSourceGaps }));
-  if (result.case_id !== packet.case_id || result.packet_sha256 !== packet.packet_sha256 || result.action !== packet.action
-    || result.source_ticker !== packet.source_ticker || result.execute_on !== packet.execute_on) return invalidCurrentPayload();
-  return result;
-}
-export async function getInvestigationRuntime() { return parseInvestigationRuntime(await getJSON<unknown>("/security-lifecycle/investigations/runtime")); }
-export async function saveInvestigationRuntime(value: InvestigationRuntime) {
-  return parseInvestigationRuntime(await sendJSON<unknown>("/security-lifecycle/investigations/runtime", "PUT", parseInvestigationRuntime(value)));
-}
-export async function resetInvestigationRuntime() { return parseInvestigationRuntime(await sendJSON<unknown>("/security-lifecycle/investigations/runtime/reset", "POST")); }
 export async function getInvestigationProviders(ticker: string) {
   const result = parseInvestigationProviders(await getJSON<unknown>(`/security-lifecycle/investigations/targets/${encodeURIComponent(ticker)}/providers`));
   if (result.ticker !== ticker) throw new Error("investigation_payload_invalid"); return result;

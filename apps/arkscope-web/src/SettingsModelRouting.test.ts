@@ -355,7 +355,7 @@ it("denies unmocked fetch without relying on the outer runner", async () => {
 });
 
 describe("Settings real backend catalog presentation", () => {
-  const existingTasks = ["card_synthesis", "card_translation", "ai_research", "lifecycle_investigation"];
+  const existingTasks = ["card_synthesis", "card_translation", "ai_research"];
   const visibleTasks = ["sa_review_summary", "sa_article_classification", ...existingTasks];
 
   async function renderBackendCatalog(state: "fresh" | "configured", value = backendCatalog[state]) {
@@ -552,13 +552,12 @@ describe("Settings real backend catalog presentation", () => {
 });
 
 describe("Settings model route save gate", () => {
-  async function investigationDraft(onRuntimeChanged = vi.fn(async () => undefined)) {
+  async function synthesisDraft(onRuntimeChanged = vi.fn(async () => undefined)) {
     const value = structuredClone(catalogWithOAuthTranslation());
     value.routes.card_translation = { ...taskRoute("card_translation", "openai", "gpt-6-astra"), effort: "xhigh" };
-    value.tasks.push({ id: "lifecycle_investigation", label: "Lifecycle Investigation", description: "", default_provider: "anthropic", recommended_model: "claude-sonnet-5-5" });
-    value.routes.lifecycle_investigation = { ...taskRoute("lifecycle_investigation", "anthropic", "claude-sonnet-5-5"), effort: "high", source: "default" };
+    value.routes.card_synthesis = { ...taskRoute("card_synthesis", "anthropic", "claude-sonnet-5-5"), effort: "high", source: "default" };
     value.effective!.providers!.anthropic = { credential_id: "local:8", auth_mode: "claude_code_oauth", label: "Claude subscription" };
-    value.effective!.tasks.lifecycle_investigation = structuredClone(value.effective!.tasks.card_translation!);
+    value.effective!.tasks.card_synthesis = structuredClone(value.effective!.tasks.card_translation!);
     controls.catalogOverride = value;
     host = document.createElement("div");
     document.body.append(host);
@@ -568,7 +567,7 @@ describe("Settings model route save gate", () => {
     })));
     await flush();
     const effort = host.querySelector<HTMLSelectElement>(
-      '[aria-labelledby="model-route-lifecycle_investigation-task-label model-route-lifecycle_investigation-effort-label"]',
+      '[aria-labelledby="model-route-card_synthesis-task-label model-route-card_synthesis-effort-label"]',
     )!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(effort, "xhigh");
@@ -580,27 +579,27 @@ describe("Settings model route save gate", () => {
     return { value, effort, save };
   }
 
-  function acknowledgeInvestigation(value: ModelCatalog) {
-    const row = { ...value.routes.lifecycle_investigation!, effort: "xhigh", source: "db" as const };
-    value.routes.lifecycle_investigation = row;
-    return { routes: { lifecycle_investigation: row } };
+  function acknowledgeSynthesis(value: ModelCatalog) {
+    const row = { ...value.routes.card_synthesis!, effort: "xhigh", source: "db" as const };
+    value.routes.card_synthesis = row;
+    return { routes: { card_synthesis: row } };
   }
 
-  it("saves only the edited investigation route and preserves its xhigh receipt when catalog refresh fails", async () => {
-    const { value, effort, save } = await investigationDraft();
+  it("saves only the edited synthesis route and preserves its xhigh receipt when catalog refresh fails", async () => {
+    const { value, effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockImplementationOnce(async () => {
-      const receipt = acknowledgeInvestigation(value);
+      const receipt = acknowledgeSynthesis(value);
       controls.catalogError = new Error("synthetic catalog read failure");
       return receipt;
     });
     await click(save);
-    expect(controls.saveModelRoutes).toHaveBeenCalledExactlyOnceWith({ lifecycle_investigation: {
+    expect(controls.saveModelRoutes).toHaveBeenCalledExactlyOnceWith({ card_synthesis: {
       provider: "anthropic", model: "claude-sonnet-5-5", effort: "xhigh",
     } });
     expect(host!.textContent).toContain("已儲存，但狀態更新失敗");
     expect(host!.textContent).not.toContain("無法儲存任務路由");
     expect(effort.value).toBe("xhigh");
-    expect(host!.querySelector('[data-testid="route-lifecycle_investigation"]')!.textContent).toContain("DB");
+    expect(host!.querySelector('[data-testid="route-card_synthesis"]')!.textContent).toContain("DB");
     controls.catalogError = null;
     await click(Array.from(host!.querySelectorAll<HTMLButtonElement>("button"))
       .find((button) => button.textContent?.trim() === "重新讀取儲存狀態")!);
@@ -610,9 +609,9 @@ describe("Settings model route save gate", () => {
   });
 
   it("confirms a lost write response through readback without a second PUT", async () => {
-    const { value, effort, save } = await investigationDraft();
+    const { value, effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockImplementationOnce(async () => {
-      acknowledgeInvestigation(value);
+      acknowledgeSynthesis(value);
       throw new TypeError("synthetic lost response");
     });
     await click(save);
@@ -623,8 +622,8 @@ describe("Settings model route save gate", () => {
 
   it("does not report a confirmed write as failed when the runtime refresh rejects", async () => {
     const onRuntimeChanged = vi.fn(async () => undefined).mockRejectedValueOnce(new Error("synthetic runtime read failure"));
-    const { value, effort, save } = await investigationDraft(onRuntimeChanged);
-    controls.saveModelRoutes.mockImplementationOnce(async () => acknowledgeInvestigation(value));
+    const { value, effort, save } = await synthesisDraft(onRuntimeChanged);
+    controls.saveModelRoutes.mockImplementationOnce(async () => acknowledgeSynthesis(value));
     await click(save);
     expect(host!.textContent).toContain("已儲存，但狀態更新失敗");
     expect(effort.value).toBe("xhigh");
@@ -636,26 +635,26 @@ describe("Settings model route save gate", () => {
   });
 
   it.each(["high", "medium"])("preserves a new %s draft edited while the previous xhigh write is pending", async (nextEffort) => {
-    const { value, effort, save } = await investigationDraft();
-    let resolveWrite!: (result: ReturnType<typeof acknowledgeInvestigation>) => void;
+    const { value, effort, save } = await synthesisDraft();
+    let resolveWrite!: (result: ReturnType<typeof acknowledgeSynthesis>) => void;
     controls.saveModelRoutes.mockImplementationOnce(() => new Promise((resolve) => { resolveWrite = resolve; }));
     await click(save);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(effort, nextEffort);
       effort.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await act(async () => { resolveWrite(acknowledgeInvestigation(value)); });
+    await act(async () => { resolveWrite(acknowledgeSynthesis(value)); });
     await flush();
     expect(effort.value).toBe(nextEffort);
     expect(controls.saveModelRoutes).toHaveBeenCalledOnce();
     await click(save);
-    expect(controls.saveModelRoutes.mock.calls[1][0]).toEqual({ lifecycle_investigation: {
+    expect(controls.saveModelRoutes.mock.calls[1][0]).toEqual({ card_synthesis: {
       provider: "anthropic", model: "claude-sonnet-5-5", effort: nextEffort,
     } });
   });
 
   it("keeps an unanswered write unknown and the draft intact when readback cannot confirm it", async () => {
-    const { effort, save } = await investigationDraft();
+    const { effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockRejectedValueOnce(new TypeError("synthetic lost response"));
     await click(save);
     expect(host!.textContent).toContain("尚無法確認是否已儲存");
@@ -670,7 +669,7 @@ describe("Settings model route save gate", () => {
     ["subscription_plan_unverified", "尚未確認 ChatGPT 方案"],
     ["unreviewed_SECRET_code", "無法儲存任務路由"],
   ])("shows the reviewed %s rejection without leaking raw diagnostics or losing the draft", async (code, label) => {
-    const { effort, save } = await investigationDraft();
+    const { effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockRejectedValueOnce(new ApiError(
       "SECRET synthetic rejection", "/config/model-routes", 400, code, "SECRET",
     ));
@@ -683,10 +682,10 @@ describe("Settings model route save gate", () => {
     expect(controls.saveModelRoutes).toHaveBeenCalledOnce();
   });
 
-  it("adopts newer untouched translation settings without sending them in the next investigation save", async () => {
-    const { value, effort, save } = await investigationDraft();
+  it("adopts newer untouched translation settings without sending them in the next synthesis save", async () => {
+    const { value, effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockImplementationOnce(async () => {
-      const receipt = acknowledgeInvestigation(value);
+      const receipt = acknowledgeSynthesis(value);
       value.routes.card_translation = { ...value.routes.card_translation, effort: "low" };
       return receipt;
     });
@@ -700,34 +699,34 @@ describe("Settings model route save gate", () => {
       effort.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await click(save);
-    expect(Object.keys(controls.saveModelRoutes.mock.calls[1][0])).toEqual(["lifecycle_investigation"]);
+    expect(Object.keys(controls.saveModelRoutes.mock.calls[1][0])).toEqual(["card_synthesis"]);
   });
 
   it("shows the current fallback after an acknowledged write was superseded", async () => {
-    const { value, effort, save } = await investigationDraft();
+    const { value, effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockImplementationOnce(async () => {
-      const receipt = acknowledgeInvestigation(value);
-      value.routes.lifecycle_investigation = { ...value.routes.lifecycle_investigation!, effort: "high", source: "default" };
+      const receipt = acknowledgeSynthesis(value);
+      value.routes.card_synthesis = { ...value.routes.card_synthesis!, effort: "high", source: "default" };
       return receipt;
     });
     await click(save);
     expect(effort.value).toBe("high");
-    expect(host!.querySelector('[data-testid="route-lifecycle_investigation"]')!.textContent).toContain("內建預設");
+    expect(host!.querySelector('[data-testid="route-card_synthesis"]')!.textContent).toContain("內建預設");
     expect(host!.textContent).toContain("目前生效設定已不同");
     expect(controls.saveModelRoutes).toHaveBeenCalledOnce();
   });
 
   it("does not mistake malformed receipts or matching fallback values for a DB acknowledgement", async () => {
-    const { value, effort, save } = await investigationDraft();
+    const { value, effort, save } = await synthesisDraft();
     controls.saveModelRoutes.mockImplementationOnce(async () => {
-      value.routes.lifecycle_investigation = { ...value.routes.lifecycle_investigation!, effort: "xhigh", source: "default" };
-      return { routes: { lifecycle_investigation: { ...value.routes.lifecycle_investigation, source: "db", warning: false } } };
+      value.routes.card_synthesis = { ...value.routes.card_synthesis!, effort: "xhigh", source: "default" };
+      return { routes: { card_synthesis: { ...value.routes.card_synthesis, source: "db", warning: false } } };
     });
     await click(save);
     expect(host!.textContent).toContain("尚無法確認是否已儲存");
     expect(effort.value).toBe("xhigh");
     expect(controls.saveModelRoutes).toHaveBeenCalledOnce();
-    value.routes.lifecycle_investigation = { ...value.routes.lifecycle_investigation!, effort: "high" };
+    value.routes.card_synthesis = { ...value.routes.card_synthesis!, effort: "high" };
     await click(Array.from(host!.querySelectorAll<HTMLButtonElement>("button"))
       .find((button) => button.textContent?.trim() === "重新讀取儲存狀態")!);
     expect(effort.value).toBe("xhigh");

@@ -14,7 +14,6 @@ must not contain files named `test_*.py`.
 | `sdk_route_smoke.py` | The `/query/stream` Anthropic subscription helper drives the real driver through the route's exact path. | Same Anthropic requirements; one real subscription call. |
 | `smoke_fred.py` | FRED metadata, release dates, vintage reads, catalog loading, and an in-memory ingestion dry run work against the live API. | FRED API key, network, and provider availability. |
 | `fixed_output_api_canary.py` | Fixed-output request and credential boundaries; retained for offline contract tests. | Explicit paid API authorization and an isolated profile/work directory. |
-| `lifecycle_claude_canary.py` | Lifecycle investigation isolation; retained for offline contract tests. | Explicit subscription authorization and an isolated journal/work directory. |
 
 The scripts load credentials at runtime and must not embed or print them.
 

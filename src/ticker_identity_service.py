@@ -382,6 +382,8 @@ class TickerIdentityService:
         with self._profile_connection(write=True) as conn:
             store = self._store(conn)
             transition = store.get(transition_id)
+            if transition["approval_authority"] == "automation_policy" and transition["status"] in {"approved", "needs_review"}:
+                raise TickerIdentityConflict("fresh_provider_review_required")
             if "review_confirmation" in transition["approved_preview"]:
                 if preview_sha256 != transition["approved_preview_sha256"]:
                     raise TickerIdentityConflict("transition_preview_changed")

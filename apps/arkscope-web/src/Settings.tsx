@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Menu, RefreshCw, Save, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { InvestigationRuntimeSection } from "./settings/InvestigationRuntimeSection";
 import {
   ApiError,
   discoverModels,
@@ -380,7 +379,6 @@ export function SettingsView({
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
   const [providerGuard, setProviderGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
   const [fixedRuntimeGuard, setFixedRuntimeGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
-  const [investigationGuard, setInvestigationGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
   const [researchRuntimeGuard, setResearchRuntimeGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
   const [dataSourcesGuard, setDataSourcesGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
   const [newsGuard, setNewsGuard] = useState<SettingsNavigationGuard>(CLEAR_SETTINGS_NAVIGATION_GUARD);
@@ -447,7 +445,6 @@ export function SettingsView({
           : CLEAR_SETTINGS_NAVIGATION_GUARD,
         providerGuard,
         fixedRuntimeGuard,
-        investigationGuard,
         researchRuntimeGuard,
       ]);
     }
@@ -460,7 +457,6 @@ export function SettingsView({
     dataSourcesGuard,
     newsGuard,
     fixedRuntimeGuard,
-    investigationGuard,
     investorGuard,
     providerGuard,
     researchRuntimeGuard,
@@ -1185,8 +1181,7 @@ export function SettingsView({
           onReset={resetFixedTaskLimits}
           onNavigationGuardChange={setFixedRuntimeGuard}
           developerMode={developerMode}
-        /><InvestigationRuntimeSection authMode={modelProviderContexts[draft.lifecycle_investigation?.provider ?? "anthropic"]?.auth_mode}
-          onNavigationGuardChange={setInvestigationGuard} /></>
+        /></>
       ) : null;
     }
 

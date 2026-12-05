@@ -50,7 +50,6 @@ describe("Lifecycle presentation", () => {
   it("labels every disposition, wait reason, and source-family state", async () => {
     const {
       lifecycleDispositionLabel,
-      lifecycleDispositionReasonLabel,
       lifecycleSourceFamilyStateLabel,
     } = await import(/* @vite-ignore */ PRESENTATION_MODULE);
 
@@ -62,20 +61,6 @@ describe("Lifecycle presentation", () => {
       .toBe("尚未確認發生");
     expect(lifecycleDispositionLabel("exception_required", "zh-Hant"))
       .toBe("需要複查");
-    expect(lifecycleDispositionReasonLabel("event_completion_not_confirmed", "en"))
-      .toBe("Event completion has not been confirmed");
-    expect(lifecycleDispositionReasonLabel("not_confirmed_as_of", "en"))
-      .toBe("Not confirmed as of the latest completed check");
-    expect(lifecycleDispositionReasonLabel("not_confirmed_as_of", "zh-Hant"))
-      .toBe("截止最近一次完整查核仍未確認");
-    expect(lifecycleDispositionReasonLabel("retryable_source_unavailable", "en"))
-      .toBe("A source is temporarily unavailable; another check is scheduled");
-    expect(lifecycleDispositionReasonLabel("automation_finalization_failure", "en"))
-      .toBe("Automatic check finalization failed");
-    expect(lifecycleDispositionReasonLabel("automation_finalization_failure", "zh-Hant"))
-      .toBe("自動查核最終處理失敗");
-    expect(lifecycleDispositionReasonLabel("event_completion_not_confirmed", "en"))
-      .not.toBe(lifecycleDispositionReasonLabel("retryable_source_unavailable", "en"));
     expect(lifecycleSourceFamilyStateLabel("confirmed", "zh-Hant"))
       .toBe("已確認");
     expect(lifecycleSourceFamilyStateLabel("unavailable", "zh-Hant"))

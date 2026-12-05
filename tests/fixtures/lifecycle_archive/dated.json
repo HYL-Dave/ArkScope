@@ -1,0 +1,420 @@
+{
+ "lifecycle_investigation_acceptances": {
+  "cells": [
+   [
+    0,
+    0,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    0,
+    1,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    0,
+    2,
+    "{\"action\":\"terminal_delisting\",\"active_sources\":[\"manual_lists\",\"sa_alpha_picks_former\"],\"assessment_id\":\"sla_web_75586eeef68f60ad2cd6b1273d492e53\",\"assessment_material\":{\"assessment_id\":\"sla_web_75586eeef68f60ad2cd6b1273d492e53\",\"author\":\"human\",\"case_id\":\"slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03\",\"cash_per_security_decimal\":null,\"conclusion\":\"Attended adoption of the cited target investigation.\",\"confidence\":\"high\",\"consideration_currency\":null,\"counterparty_cik\":null,\"counterparty_name\":null,\"counterparty_ticker\":null,\"destination_venue\":null,\"effective_date\":\"2026-09-01\",\"evidence_set_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"exchange_ratio_decimal\":null,\"impact_summary\":\"The common stock no longer trades.\",\"observation_fingerprint_sha256\":\"e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43\",\"outcomes\":[\"listing_ended\"],\"relevance\":\"direct_tracked_security\",\"revision\":1,\"successor_ticker\":null},\"block_reasons\":[],\"case_id\":\"slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03\",\"caveats\":[\"provider_owned_sources_retained\"],\"effects\":{\"editable_tags_to_copy\":[],\"legacy_config_seed\":{\"add\":[],\"archive\":[],\"reactivate\":[],\"unchanged\":[]},\"priority\":{\"resolution\":null,\"result_value\":null,\"source_value\":null,\"successor_value\":null,\"write_successor\":false},\"sa_tracking_memberships\":[{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"bootstrap_accepted\",\"removed_at\":null,\"ticker\":\"OLD\",\"updated_at\":\"2026-09-05T01:00:00+00:00\"}],\"suppression\":{\"hide_source\":true,\"source_hidden\":false,\"successor_hidden\":false,\"unhide_successor\":false},\"watchlists\":{\"add\":[],\"archive\":[{\"list_id\":1,\"list_name\":\"Manual\",\"position\":0,\"ticker\":\"OLD\"}],\"reactivate\":[],\"unchanged\":[]}},\"evidence_set_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"execute_on\":\"2026-09-01\",\"finding\":{\"cash_per_security_decimal\":null,\"conclusion\":\"Attended adoption of the cited target investigation.\",\"confidence\":\"high\",\"consideration_currency\":null,\"counterparty_cik\":null,\"counterparty_name\":null,\"counterparty_ticker\":null,\"destination_venue\":null,\"effective_date\":\"2026-09-01\",\"exchange_ratio_decimal\":null,\"impact_summary\":\"The common stock no longer trades.\",\"outcomes\":[\"listing_ended\"],\"relevance\":\"direct_tracked_security\",\"successor_ticker\":null},\"lane\":\"investigation\",\"observation_fingerprint_sha256\":\"e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43\",\"options\":{\"execute_on\":null,\"priority_resolution\":null,\"unhide_successor\":false},\"packet_sha256\":\"0e6268b3e3916d012a7a96dc07135b3ebd04d6b40591b9d6da37a434f019f3aa\",\"prior_assessment\":null,\"profile_state_sha256\":\"80b1decfe0e2c3475bdb2363f48bcb4b819c32a730d709977beeecd0f155bd29\",\"provider_check_sha256\":\"dfbd955269417350944dd85b83289b8f01f7c3714c202826c53fefd532a06e00\",\"provider_observed_at\":null,\"ready\":true,\"source_gaps\":[],\"source_references\":[],\"source_ticker\":\"OLD\",\"version\":1,\"web\":{\"execution\":{\"auth_mode\":\"api_key\",\"model\":\"gpt-6-luna\",\"provider\":\"openai\"},\"header_sha256\":\"6fc8283235a2a8747073251987f3312c87748727e5f0c1848bd820bd1f26d9d9\",\"passages_sha256\":\"4bd80c770ec33b245efcadddca37d911eebb5d943a01c2e5ed8c587e479180c0\",\"result_sha256\":\"976fa855b227a5b28b9f9eafa43e965cd5829bc1aa246cc6d225fcf0fbdd01e3\",\"run_id\":\"li_c4ddbf3295c1487a852e13ee235af7f5\"}}"
+   ],
+   [
+    0,
+    3,
+    "0e6268b3e3916d012a7a96dc07135b3ebd04d6b40591b9d6da37a434f019f3aa"
+   ]
+  ]
+ },
+ "lifecycle_investigation_calls": {
+  "cells": [
+   [
+    0,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ]
+  ]
+ },
+ "lifecycle_investigation_jobs": {
+  "cells": [
+   [
+    0,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ]
+  ]
+ },
+ "lifecycle_investigation_results": {
+  "cells": [
+   [
+    0,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    0,
+    1,
+    "{\"gaps\":[],\"stats\":{\"elapsed_seconds\":0.035,\"http_requests\":0,\"input_tokens\":10,\"local_queries\":1,\"model_submissions\":1,\"output_tokens\":20,\"retained_source_bytes\":146,\"source_reads\":1,\"sources\":1,\"web_actions\":0},\"status\":\"succeeded\",\"stop_reason\":null,\"supplied_passages\":[\"source-1:p1\",\"source-1:p2\"],\"validated\":{\"action\":\"terminal_delisting\",\"binding_gaps\":[],\"block_reasons\":[],\"finding\":{\"announcement_date\":null,\"announcement_date_text\":null,\"citations\":[{\"passage_id\":\"source-1:p1\",\"supports\":[\"security_identity\"]},{\"passage_id\":\"source-1:p2\",\"supports\":[\"listing_ended\",\"effective_date\"]}],\"contradictions\":[],\"effective_date\":\"2026-09-01\",\"effective_date_text\":\"September 1, 2026\",\"event_kind\":\"listing_ended\",\"issuer_name\":\"Issuer Old Inc\",\"limitations\":[],\"security_class\":\"common stock\",\"source_ticker\":\"OLD\",\"successor_ticker\":null,\"summary\":\"The common stock no longer trades.\",\"timing\":\"completed\",\"unresolved_conditions\":[],\"venue\":\"NASDAQ\",\"version\":2},\"passages\":[{\"corpus\":\"news\",\"coverage\":\"full_text\",\"end_char\":64,\"passage_id\":\"source-1:p1\",\"published_at\":\"Sep 1, 2026 08:30 ET\",\"publisher\":\"Issuer\",\"retrieved_at\":\"2026-09-08T01:00:00Z\",\"source_id\":\"source-1\",\"start_char\":0,\"text\":\"Issuer Old Inc OLD common stock on NASDAQ (the \\\"Company Stock\\\").\",\"text_sha256\":\"aff403dded990f1c2e4b71c11b7ecc1b9b237f6740e86ad804ade16897c9e75a\",\"title\":\"OLD listing notice\",\"url\":\"https://issuer.example/notice\"},{\"corpus\":\"news\",\"coverage\":\"full_text\",\"end_char\":146,\"passage_id\":\"source-1:p2\",\"published_at\":\"Sep 1, 2026 08:30 ET\",\"publisher\":\"Issuer\",\"retrieved_at\":\"2026-09-08T01:00:00Z\",\"source_id\":\"source-1\",\"start_char\":65,\"text\":\"Trading in the Company Stock ceased on September 1, 2026, when the listing ended.\",\"text_sha256\":\"e65a6fb4d18b7affbc877b6d41f456318bd72fba95696be3956f8713c2b63d67\",\"title\":\"OLD listing notice\",\"url\":\"https://issuer.example/notice\"}]},\"version\":2}"
+   ],
+   [
+    0,
+    2,
+    "976fa855b227a5b28b9f9eafa43e965cd5829bc1aa246cc6d225fcf0fbdd01e3"
+   ]
+  ]
+ },
+ "lifecycle_investigation_sources": {
+  "cells": [
+   [
+    0,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    0,
+    2,
+    "{\"captured_at\":\"2026-09-02\",\"corpus\":\"news\",\"coverage\":\"full_text\",\"mime_type\":\"text/plain\",\"published_at\":\"Sep 1, 2026 08:30 ET\",\"publisher\":\"Issuer\",\"references\":[],\"retrieved_at\":\"2026-09-08T01:00:00Z\",\"syndication_key\":null,\"text\":\"Issuer Old Inc OLD common stock on NASDAQ (the \\\"Company Stock\\\").\\nTrading in the Company Stock ceased on September 1, 2026, when the listing ended.\",\"text_sha256\":\"8a7445cf987c5a2a3edb4091ad6189828c9abfcd47a306a2cbea5524bf0d45e8\",\"title\":\"OLD listing notice\",\"url\":\"https://issuer.example/notice\"}"
+   ],
+   [
+    0,
+    3,
+    "2bd8139c5957e9bfed11dbfdf56c74134c69ae431787a34426fd818fcac64e95"
+   ]
+  ]
+ },
+ "lifecycle_investigation_steps": {
+  "cells": [
+   [
+    0,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    0,
+    3,
+    "{\"coverage\":\"available_local_corpora\",\"gaps\":[],\"items\":[{\"candidate_id\":\"candidate-cc4e513e444244d1a5248dd7cef34cd4\",\"corpus\":\"news\",\"coverage\":\"full_text\",\"published_at\":\"Sep 1, 2026 08:30 ET\",\"publisher\":\"Issuer\",\"title\":\"OLD listing notice\",\"url\":\"https://issuer.example/notice\"}],\"next_offset\":null,\"observed_at\":\"2026-09-08T01:00:00Z\",\"query\":{},\"status\":\"ok\"}"
+   ],
+   [
+    0,
+    4,
+    "75a2fc0fe2a665737f7f73569a705add8739decb042d588f6c9e1887557e1589"
+   ],
+   [
+    1,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    2,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    2,
+    3,
+    "{\"call_id\":\"step-1\",\"phase\":\"analysis\",\"prompt_sha256\":\"1fc936e8014bc745d665f65c7178d8f35233daa267f7838ee826301d866517bb\",\"remaining_seconds\":1799.9758285499993,\"supplied_passages\":[\"source-1:p1\",\"source-1:p2\"]}"
+   ],
+   [
+    2,
+    4,
+    "e55c24be3cdb559bf91637f092d653d07ac8671833fc571800305a648ff4fb31"
+   ],
+   [
+    3,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ],
+   [
+    4,
+    0,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ]
+  ]
+ },
+ "sa_tracking_bindings": {
+  "cells": [
+   [
+    0,
+    1,
+    "sat_8b4c8d831d084ba28e8305f9550211b5"
+   ]
+  ]
+ },
+ "sa_tracking_events": {
+  "cells": [
+   [
+    0,
+    1,
+    "sat_8b4c8d831d084ba28e8305f9550211b5"
+   ],
+   [
+    0,
+    6,
+    "{\"observation\":{\"current_observed\":false,\"lineage_id\":1,\"observed_at\":\"2026-09-05T01:00:00+00:00\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"ticker\":\"OLD\"},\"post_state\":{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"bootstrap_accepted\",\"removed_at\":null,\"ticker\":\"OLD\",\"updated_at\":\"2026-09-05T01:00:00+00:00\"}}"
+   ],
+   [
+    1,
+    1,
+    "sat_8b4c8d831d084ba28e8305f9550211b5"
+   ],
+   [
+    1,
+    5,
+    "9629e2a03e6fca52ae4695db365061792729cbe02538a393f6c773782bf8d984"
+   ],
+   [
+    1,
+    6,
+    "{\"observation\":{\"preview_sha256\":\"9c59758a98350a396a890d815de97ce8bd9be7d91975da916aea7da3931122fb\",\"transition_id\":\"tit_f9389c7373c04c0eb9d6930fe98b0b88\"},\"post_state\":{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"terminal_delisting\",\"removed_at\":\"2026-09-08T01:00:00Z\",\"ticker\":\"OLD\",\"updated_at\":\"2026-09-08T01:00:00Z\"}}"
+   ]
+  ]
+ },
+ "sa_tracking_memberships": {
+  "cells": [
+   [
+    0,
+    0,
+    "sat_8b4c8d831d084ba28e8305f9550211b5"
+   ]
+  ]
+ },
+ "security_lifecycle_action_proposals": {
+  "cells": [
+   [
+    0,
+    0,
+    "slp_18935bed3204cb58b52fe38e60c6497d"
+   ],
+   [
+    0,
+    1,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    0,
+    2,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    0,
+    10,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ],
+   [
+    0,
+    11,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53\u0000notify\u0000OLD\u0000"
+   ],
+   [
+    1,
+    0,
+    "slp_c152226cbf200359a425ee7684bdb9a7"
+   ],
+   [
+    1,
+    1,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    1,
+    2,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    1,
+    10,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ],
+   [
+    1,
+    11,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53\u0000archive_manual_memberships\u0000OLD\u0000"
+   ],
+   [
+    2,
+    0,
+    "slp_b3de5e9c7e31f66a40e46967c17dc09f"
+   ],
+   [
+    2,
+    1,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    2,
+    2,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    2,
+    10,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ],
+   [
+    2,
+    11,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53\u0000hide_from_active_universe\u0000OLD\u0000"
+   ]
+  ]
+ },
+ "security_lifecycle_assessment_evidence": {
+  "cells": [
+   [
+    0,
+    1,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    0,
+    4,
+    "e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43"
+   ]
+  ]
+ },
+ "security_lifecycle_assessment_outcomes": {
+  "cells": [
+   [
+    0,
+    0,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ]
+  ]
+ },
+ "security_lifecycle_assessments": {
+  "cells": [
+   [
+    0,
+    0,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    0,
+    1,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    0,
+    18,
+    "e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43"
+   ]
+  ]
+ },
+ "security_lifecycle_cases": {
+  "cells": [
+   [
+    0,
+    0,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    0,
+    2,
+    "li_c4ddbf3295c1487a852e13ee235af7f5"
+   ]
+  ]
+ },
+ "ticker_identity_transition_activity": {
+  "cells": [
+   [
+    0,
+    0,
+    "tiact_e4f79ed54cd94da2ba395109d0755359"
+   ],
+   [
+    0,
+    1,
+    "tit_f9389c7373c04c0eb9d6930fe98b0b88"
+   ],
+   [
+    0,
+    8,
+    "a33bcb1a6b894d543076ecb386d58059f247b11435ca7e230c37cb3b089e2093"
+   ],
+   [
+    0,
+    11,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ]
+  ]
+ },
+ "ticker_identity_transition_attempts": {
+  "cells": [
+   [
+    0,
+    0,
+    "tia_5eb5c2e71e1b4b089150ac7520b4901a"
+   ],
+   [
+    0,
+    1,
+    "tit_f9389c7373c04c0eb9d6930fe98b0b88"
+   ],
+   [
+    0,
+    5,
+    "9c59758a98350a396a890d815de97ce8bd9be7d91975da916aea7da3931122fb"
+   ]
+  ]
+ },
+ "ticker_identity_transitions": {
+  "cells": [
+   [
+    0,
+    0,
+    "tit_f9389c7373c04c0eb9d6930fe98b0b88"
+   ],
+   [
+    0,
+    1,
+    "slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03"
+   ],
+   [
+    0,
+    2,
+    "sla_web_75586eeef68f60ad2cd6b1273d492e53"
+   ],
+   [
+    0,
+    3,
+    "[\"slp_18935bed3204cb58b52fe38e60c6497d\",\"slp_b3de5e9c7e31f66a40e46967c17dc09f\",\"slp_c152226cbf200359a425ee7684bdb9a7\"]"
+   ],
+   [
+    0,
+    4,
+    "752a80cec2b83d434ebba86c0812eacd5e51e00fe22a659ca337fd1dc0bb21e7"
+   ],
+   [
+    0,
+    12,
+    "e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43"
+   ],
+   [
+    0,
+    13,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ],
+   [
+    0,
+    14,
+    "9c59758a98350a396a890d815de97ce8bd9be7d91975da916aea7da3931122fb"
+   ],
+   [
+    0,
+    15,
+    "{\"active_sources\":[\"manual_lists\",\"sa_alpha_picks_former\"],\"assessment_fingerprint_sha256\":\"b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb\",\"assessment_id\":\"sla_web_75586eeef68f60ad2cd6b1273d492e53\",\"block_reasons\":[],\"case_id\":\"slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03\",\"caveats\":[\"provider_owned_sources_retained\"],\"effects\":{\"editable_tags_to_copy\":[],\"legacy_config_seed\":{\"add\":[],\"archive\":[],\"reactivate\":[],\"unchanged\":[]},\"priority\":{\"resolution\":null,\"result_value\":null,\"source_value\":null,\"successor_value\":null,\"write_successor\":false},\"sa_tracking_memberships\":[{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"bootstrap_accepted\",\"removed_at\":null,\"ticker\":\"OLD\",\"updated_at\":\"2026-09-05T01:00:00+00:00\"}],\"suppression\":{\"hide_source\":true,\"source_hidden\":false,\"successor_hidden\":false,\"unhide_successor\":false},\"watchlists\":{\"add\":[],\"archive\":[{\"list_id\":1,\"list_name\":\"Manual\",\"position\":0,\"ticker\":\"OLD\"}],\"reactivate\":[],\"unchanged\":[]}},\"eligible\":true,\"evidence_set_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"execute_on\":\"2026-09-01\",\"observation_fingerprint_sha256\":\"e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43\",\"outcomes\":[\"listing_ended\"],\"preview_sha256\":\"9c59758a98350a396a890d815de97ce8bd9be7d91975da916aea7da3931122fb\",\"profile_state_sha256\":\"80b1decfe0e2c3475bdb2363f48bcb4b819c32a730d709977beeecd0f155bd29\",\"proposal_ids\":[\"slp_18935bed3204cb58b52fe38e60c6497d\",\"slp_b3de5e9c7e31f66a40e46967c17dc09f\",\"slp_c152226cbf200359a425ee7684bdb9a7\"],\"provider_owned_sources\":[\"sa_alpha_picks_former\"],\"review_confirmation\":{\"action\":\"terminal_delisting\",\"actor\":\"attended_user\",\"confirmed_at\":\"2026-09-08T01:00:00Z\",\"packet\":{\"action\":\"terminal_delisting\",\"active_sources\":[\"manual_lists\",\"sa_alpha_picks_former\"],\"assessment_id\":\"sla_web_75586eeef68f60ad2cd6b1273d492e53\",\"assessment_material\":{\"assessment_id\":\"sla_web_75586eeef68f60ad2cd6b1273d492e53\",\"author\":\"human\",\"case_id\":\"slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03\",\"cash_per_security_decimal\":null,\"conclusion\":\"Attended adoption of the cited target investigation.\",\"confidence\":\"high\",\"consideration_currency\":null,\"counterparty_cik\":null,\"counterparty_name\":null,\"counterparty_ticker\":null,\"destination_venue\":null,\"effective_date\":\"2026-09-01\",\"evidence_set_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"exchange_ratio_decimal\":null,\"impact_summary\":\"The common stock no longer trades.\",\"observation_fingerprint_sha256\":\"e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43\",\"outcomes\":[\"listing_ended\"],\"relevance\":\"direct_tracked_security\",\"revision\":1,\"successor_ticker\":null},\"block_reasons\":[],\"case_id\":\"slc_de74ba6c234d40e4e7fcbfbfb83bab5f30f0671ff9555d9d31361d02ac0adb03\",\"caveats\":[\"provider_owned_sources_retained\"],\"effects\":{\"editable_tags_to_copy\":[],\"legacy_config_seed\":{\"add\":[],\"archive\":[],\"reactivate\":[],\"unchanged\":[]},\"priority\":{\"resolution\":null,\"result_value\":null,\"source_value\":null,\"successor_value\":null,\"write_successor\":false},\"sa_tracking_memberships\":[{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"bootstrap_accepted\",\"removed_at\":null,\"ticker\":\"OLD\",\"updated_at\":\"2026-09-05T01:00:00+00:00\"}],\"suppression\":{\"hide_source\":true,\"source_hidden\":false,\"successor_hidden\":false,\"unhide_successor\":false},\"watchlists\":{\"add\":[],\"archive\":[{\"list_id\":1,\"list_name\":\"Manual\",\"position\":0,\"ticker\":\"OLD\"}],\"reactivate\":[],\"unchanged\":[]}},\"evidence_set_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"execute_on\":\"2026-09-01\",\"finding\":{\"cash_per_security_decimal\":null,\"conclusion\":\"Attended adoption of the cited target investigation.\",\"confidence\":\"high\",\"consideration_currency\":null,\"counterparty_cik\":null,\"counterparty_name\":null,\"counterparty_ticker\":null,\"destination_venue\":null,\"effective_date\":\"2026-09-01\",\"exchange_ratio_decimal\":null,\"impact_summary\":\"The common stock no longer trades.\",\"outcomes\":[\"listing_ended\"],\"relevance\":\"direct_tracked_security\",\"successor_ticker\":null},\"lane\":\"investigation\",\"observation_fingerprint_sha256\":\"e4fbed4887c9562feb3fd029032fd3cd0207d88e1ebb11768024c3a52221be43\",\"options\":{\"execute_on\":null,\"priority_resolution\":null,\"unhide_successor\":false},\"packet_sha256\":\"0e6268b3e3916d012a7a96dc07135b3ebd04d6b40591b9d6da37a434f019f3aa\",\"prior_assessment\":null,\"profile_state_sha256\":\"80b1decfe0e2c3475bdb2363f48bcb4b819c32a730d709977beeecd0f155bd29\",\"provider_check_sha256\":\"dfbd955269417350944dd85b83289b8f01f7c3714c202826c53fefd532a06e00\",\"provider_observed_at\":null,\"ready\":true,\"source_gaps\":[],\"source_references\":[],\"source_ticker\":\"OLD\",\"version\":1,\"web\":{\"execution\":{\"auth_mode\":\"api_key\",\"model\":\"gpt-6-luna\",\"provider\":\"openai\"},\"header_sha256\":\"6fc8283235a2a8747073251987f3312c87748727e5f0c1848bd820bd1f26d9d9\",\"passages_sha256\":\"4bd80c770ec33b245efcadddca37d911eebb5d943a01c2e5ed8c587e479180c0\",\"result_sha256\":\"976fa855b227a5b28b9f9eafa43e965cd5829bc1aa246cc6d225fcf0fbdd01e3\",\"run_id\":\"li_c4ddbf3295c1487a852e13ee235af7f5\"}},\"packet_sha256\":\"0e6268b3e3916d012a7a96dc07135b3ebd04d6b40591b9d6da37a434f019f3aa\",\"version\":1},\"source_ticker\":\"OLD\",\"successor_ticker\":null,\"transition_kind\":\"terminal_delisting\"}"
+   ],
+   [
+    0,
+    16,
+    "{\"keys\":{\"sa_tracking_memberships\":[\"sat_8b4c8d831d084ba28e8305f9550211b5\"],\"ticker_meta\":[\"OLD\"],\"ticker_tags\":[],\"universe_source_memberships\":[],\"watchlist_memberships\":[[1,\"OLD\"]]},\"rows\":{\"sa_tracking_memberships\":[{\"accepted_at\":\"2026-09-05T01:00:00+00:00\",\"created_at\":\"2026-09-05T01:00:00+00:00\",\"current_tracking\":0,\"membership_id\":\"sat_8b4c8d831d084ba28e8305f9550211b5\",\"picked_date\":\"2023-01-01\",\"portfolio_status\":\"closed\",\"reason\":\"bootstrap_accepted\",\"removed_at\":null,\"ticker\":\"OLD\",\"updated_at\":\"2026-09-05T01:00:00+00:00\"}],\"ticker_meta\":[],\"ticker_tags\":[],\"universe_source_memberships\":[],\"watchlist_memberships\":[{\"archived_at\":null,\"created_at\":\"2026-12-05T04:24:51+00:00\",\"list_id\":1,\"position\":0,\"ticker\":\"OLD\",\"updated_at\":\"2026-12-05T04:24:51+00:00\"}]},\"version\":1}"
+   ],
+   [
+    0,
+    17,
+    "a33bcb1a6b894d543076ecb386d58059f247b11435ca7e230c37cb3b089e2093"
+   ],
+   [
+    0,
+    27,
+    "b89ffa45f8a0b7c629a614c4eb7a98e5d14db130e0d597cd009ebe98760e36cb"
+   ]
+  ]
+ }
+}

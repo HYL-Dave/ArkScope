@@ -161,12 +161,10 @@ async def lifespan(app: FastAPI):
         review_application.recover()
     yield
     # Shutdown
-    from .routes.lifecycle_investigation import shutdown_controller
     if review_runtime is not None:
         await review_runtime.close()
     elif review_application is not None:
         await review_application.close()
-    await asyncio.to_thread(shutdown_controller)
     scheduler_tasks = tuple(
         task for task in (sched_task, portfolio_sched_task) if task is not None
     )

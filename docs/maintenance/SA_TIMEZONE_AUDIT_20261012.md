@@ -124,7 +124,7 @@ timezone correction is justified for either collection.
 | News density and auto cadence (`sa_market_news_density.py`, background schedule) | Events assigned to the wrong Eastern intraday bucket. Derived density needs a versioned rebuild, not offsetting an aggregate. |
 | News health (`sa_market_news_health.py`) | Latest-publication age and 24h/7d counts wrong; collection success/fetched freshness remain a separate claim. |
 | Recovery service plus `background.js:2340` | Wrong interval overlap and start-boundary evidence. Existing manifests/receipts are immutable history; regenerate proposed repairs. |
-| SA feed/search, digest, lifecycle investigation (`sa_tools.py`, `sa_digest_tools.py`, `lifecycle_investigation/news.py`) | Wrong filtering, date facets, chronology and citations; propagate time quality along with precision. |
+| SA feed/search and digest (`sa_tools.py`, `sa_digest_tools.py`) | Wrong filtering, date facets, chronology and citations; propagate time quality along with precision. |
 | Comment research windows/mentions/signals (`sa_tools.py:277,386,575`; `sa_digest_tools.py:519`) | Wrong 1-90 day populations and ordering. Correcting time must preserve comment-row references and not trigger paid reanalysis. |
 | Article detail/paging (`sa/article_reader.py`) | Date affects order and semantic snapshot fingerprint; a real correction invalidates a cursor once, not on every observation. Preserve immutable research history. |
 | API/DAL/MCP/agent bridges (`api/routes/seeking_alpha.py`, existing tool adapters) | They expose the same wrong values, not independent evidence. Strict transport shapes must change together. |

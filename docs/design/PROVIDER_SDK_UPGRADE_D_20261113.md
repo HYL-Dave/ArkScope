@@ -54,7 +54,7 @@ No environment mutation, implicit profile/federation, alternate credential, or
 base-URL fallback is permitted. Known auth modes are passed explicitly by the
 API and subscription callers, without weakening model-admission checks.
 
-Consumers: runtime_binding, api_key_drivers, live_resolver, lifecycle_web_models,
+Consumers: runtime_binding, api_key_drivers, live_resolver,
 anthropic_account_usage, model_credentials, card_synthesis, shared/subagent,
 and summary_callers. Lifecycle retains trust_env=False and redirect rejection.
 SA factories/receipt identities are deliberately left to E.

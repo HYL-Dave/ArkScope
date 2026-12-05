@@ -239,7 +239,7 @@ def test_claude_subscription_transports_pixels_and_schema_prepared_only(tmp_path
         for group in ("event_stock_relations", "rejected_stock_roles", "alternatives"):
             name = schema["properties"][group]["items"]["$ref"].rsplit("/", 1)[-1]
             assert "counterclaim_assessments" in options.output_format["schema"]["$defs"][name]["required"]
-    from src.auth_drivers.lifecycle_web_models import validate_output
+    from src.auth_drivers.structured_model_result import validate_output
     delivered = delivery_result(raw, req)
     assert validate_output(delivered, options.output_format["schema"]) == delivered
     assert snapshot(assets.root) == before

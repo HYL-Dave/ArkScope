@@ -1,8 +1,4 @@
-"""Adapt real target investigations to the existing attended transition writer.
-
-Only confirmation creates a source anchor. No legacy case or fabricated filing
-is needed to investigate, read a finding, or preview the effects.
-"""
+"""Verify immutable historical source material when rechecking a human receipt."""
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -16,7 +12,6 @@ from src.lifecycle_investigation.target import Target, target_snapshot
 from src.lifecycle_journal_codec import digest_json
 from src.security_lifecycle_investigation import SecurityLifecycleInvestigationStore, case_id_for
 from src.security_lifecycle_review import _FINDING_FIELDS, _proposal_vetoes, now, packet_digest
-from src.security_lifecycle_web_contract import ExecutionSelection
 from src.ticker_identity_transition import build_transition_effects, _execution_date
 
 
@@ -58,7 +53,7 @@ def as_adoption(row):
     observation_sha = digest_json({**source, "target": target.model_dump()})
     case = {"case_id": case_id_for(**source), **source}
     return {**row, "case_id": case["case_id"], "target_case": case,
-        "observation_sha256": observation_sha, "request": target, "selection": ExecutionSelection(**row["binding"]["selection"]),
+        "observation_sha256": observation_sha, "request": target, "selection": SimpleNamespace(**row["binding"]["selection"]),
         "finding": SimpleNamespace(finding=Finding.model_validate(checked["finding"]), action=checked["action"],
             block_reasons=tuple(checked["block_reasons"]), passages=checked["passages"]),
         "pages": {key: SimpleNamespace(retrieved_at=value["retrieved_at"]) for key, value in row["sources"].items()},

@@ -199,13 +199,14 @@ def test_preexisting_automatic_approval_cannot_reactivate_successor(tmp_path, ki
         )
         assert not conn.in_transaction
     assert result["status"] == "blocked"
-    assert result["block_reasons"] == ["provider_continuation_review"]
-    assert result["transition"]["status"] == "needs_review"
+    assert result["block_reasons"] == ["fresh_provider_review_required"]
+    assert result["transition"]["status"] == "approved"
+    assert result["transition"]["approval_authority"] == "automation_policy"
     assert _owned_state(c) == before
 
 
 @pytest.mark.parametrize("kind", MEMBERSHIP_KINDS)
-def test_legacy_apply_rereads_membership_not_replayed_effects(tmp_path, kind):
+def test_legacy_apply_rejects_replayed_effects_without_changing_membership(tmp_path, kind):
     c = rename_workflow(tmp_path)
     seed_legacy_approval(c)
     transition = transition_rows(c)[0]
@@ -218,7 +219,7 @@ def test_legacy_apply_rereads_membership_not_replayed_effects(tmp_path, kind):
             expected_preview_sha256=transition["approved_preview_sha256"], trigger="scheduler",
         )
     assert result["status"] == "blocked"
-    assert result["block_reasons"] == ["provider_continuation_review"]
+    assert result["block_reasons"] == ["fresh_provider_review_required"]
     assert _owned_state(c) == before
 
 

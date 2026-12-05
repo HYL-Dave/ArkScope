@@ -334,7 +334,7 @@ def test_unresolved_terminal_finalization_failure_preempts_accepted_history():
 @pytest.mark.parametrize(
     ("fixture", "disposition", "bucket", "reason"),
     [
-        (_case(), "not_confirmed_yet", "monitoring", "awaiting_initial_automation"),
+        (_case(), "not_confirmed_yet", "monitoring", "awaiting_provider_check"),
         (
             _case(automation_runs=(_run(status="running"),)),
             "not_confirmed_yet",
@@ -455,7 +455,7 @@ def test_unresolved_terminal_finalization_failure_preempts_accepted_history():
             ),
             "not_confirmed_yet",
             "monitoring",
-            "awaiting_initial_automation",
+            "awaiting_provider_check",
         ),
         (
             _case(current_acknowledgement={"acknowledgement_id": "ack-1"}),
@@ -929,7 +929,7 @@ def test_legacy_publisher_rows_and_blockers_do_not_affect_active_source_projecti
     assert (got.disposition, got.queue_bucket, got.reason_code) == (
         "not_confirmed_yet",
         "monitoring",
-        "awaiting_initial_automation",
+        "awaiting_provider_check",
     )
 
 
@@ -1023,7 +1023,7 @@ def test_pre_effective_undetermined_draft_is_successful_monitoring():
     assert got.next_check_at == "2026-09-05T00:00:00Z"
 
 
-def test_retry_at_transition_execute_on_and_unprocessed_due_time_are_preserved():
+def test_recorded_retry_dates_remain_readable_but_an_unchecked_case_has_no_scheduled_fetch():
     assert next_lifecycle_recheck_at(
         _run(retry_at="2026-08-28T01:02:03Z"),
         None,
@@ -1033,4 +1033,4 @@ def test_retry_at_transition_execute_on_and_unprocessed_due_time_are_preserved()
         None,
         {"status": "approved", "execute_on": "2026-09-05"},
     ) == "2026-09-05T00:00:00Z"
-    assert project_lifecycle_disposition(_case()).next_check_at == "2026-08-25T12:00:00Z"
+    assert project_lifecycle_disposition(_case()).next_check_at is None

@@ -1,9 +1,8 @@
-"""Current investigation journal; initialization never rewrites populated stores."""
+"""Verify the original journal schema; never install or change it."""
 
 import hashlib
 
-from src.security_lifecycle_provider_snapshot import instant
-from src.security_lifecycle_schema import _normalize_sql, assert_lifecycle_writes_available, verify_profile_connection
+from src.security_lifecycle_schema import _normalize_sql
 
 
 TABLES = {
@@ -81,35 +80,3 @@ def verify_journal(conn):
     row = conn.execute("SELECT version,schema_sha256 FROM lifecycle_investigation_installation WHERE singleton=1").fetchone()
     if row is None or tuple(row) != (2, schema_digest()):
         raise ValueError("investigation_schema_mismatch")
-
-
-def install_journal(conn, *, at):
-    instant(at)
-    if conn.in_transaction:
-        raise ValueError("investigation_install_transaction_open")
-    conn.execute("PRAGMA foreign_keys=ON")
-    verify_profile_connection(conn)
-    assert_lifecycle_writes_available(conn)
-    if installed(conn):
-        verify_journal(conn)
-        return
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        _install_on_connection(conn, at=at)
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
-
-
-def _install_on_connection(conn, *, at):
-    if not conn.in_transaction:
-        raise ValueError("investigation_install_transaction_required")
-    for sql in (*TABLES.values(), *INDEXES.values(), *TRIGGERS.values()):
-        conn.execute(sql)
-    conn.execute("INSERT INTO lifecycle_investigation_installation VALUES(1,2,?,?)", (schema_digest(), at))
-    from src.lifecycle_investigation.runtime import install_runtime
-    install_runtime(conn)
-    verify_journal(conn)
-    if conn.execute("PRAGMA foreign_key_check").fetchone():
-        raise ValueError("investigation_install_foreign_key")

@@ -36,7 +36,7 @@ ACTIVE_SOURCE_FAMILIES = (
 )
 LIFECYCLE_DISPOSITION_REASONS = frozenset(
     {
-        "awaiting_initial_automation",
+        "awaiting_provider_check",
         "archived_filing",
         "automation_running",
         "waiting_effective_date",
@@ -704,7 +704,7 @@ def project_lifecycle_disposition(
                 disposition, bucket, reason = (
                     "not_confirmed_yet",
                     "monitoring",
-                    "awaiting_initial_automation",
+                    "awaiting_provider_check",
                 )
             elif "not_confirmed_as_of" in monitoring_reasons:
                 disposition, bucket, reason = (
@@ -765,7 +765,7 @@ def project_lifecycle_disposition(
             disposition, bucket, reason = (
                 "not_confirmed_yet",
                 "monitoring",
-                "awaiting_initial_automation",
+                "awaiting_provider_check",
             )
 
     if case.get("source") == "sec_edgar":
@@ -778,12 +778,8 @@ def project_lifecycle_disposition(
             monitoring_assessment,
             transition,
         )
-        if next_check_at is None and reason == "awaiting_initial_automation":
-            observation = case.get("observation")
-            if isinstance(observation, Mapping) and observation.get("last_observed_at"):
-                next_check_at = _timestamp(
-                    _instant(observation["last_observed_at"], "observation_last_observed_at")
-                )
+        if case.get("source") == "listing_authority" or reason == "awaiting_provider_check":
+            next_check_at = None
     else:
         next_check_at = None
     return LifecycleDispositionProjection(

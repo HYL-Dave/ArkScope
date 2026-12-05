@@ -369,10 +369,6 @@ const settings = {
         label: "AI Research",
         description: "Run multi-step AI research work.",
       },
-      lifecycleInvestigation: {
-        label: "Lifecycle Investigation",
-        description: "Trading status, symbols, and effective dates.",
-      },
       saArticleClassification: {
         label: "SA Article Review",
         description: "Full article text, images, and relationship decisions.",
@@ -458,8 +454,6 @@ const settings = {
     },
     test: {
       run: "Run live test",
-      connectionAndFormat: "Test connection and format",
-      connectionAndFormatSucceeded: "Connection and format check passed",
       running: "Running live test...",
       succeeded: "Live test passed",
       subscriptionQuota: "Uses subscription quota, not API billing.",

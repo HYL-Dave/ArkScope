@@ -23,7 +23,7 @@ TRANSLATION_SCHEMA = {
 
 
 @pytest.mark.parametrize("auth", ["api_key", "chatgpt_oauth"])
-@pytest.mark.parametrize("task", ["card_synthesis", "card_translation", "ai_research", "lifecycle_investigation"])
+@pytest.mark.parametrize("task", ["card_synthesis", "card_translation", "ai_research", "sa_review_summary"])
 def test_astra_task_admission_exposes_supported_efforts_without_replacing_defaults(auth, task):
     assert capability_for(MODEL) is not None
     for effort in ("low", "medium", "high", "xhigh", "max"):
@@ -203,7 +203,7 @@ def test_astra_is_selectable_with_correct_efforts_even_with_pre_release_discover
                      secret_fingerprint="test", status="ok", models=[{"id": "gpt-6-luna", "source": "provider_api"}])
     view = effective_model_view_v2(cache=cache, routes={}, credentials={"openai": ActiveCredential(
         provider="openai", auth_mode=auth, credential_id="local:test", secret_fingerprint="test")})
-    for task in ("card_synthesis", "card_translation", "ai_research", "lifecycle_investigation"):
+    for task in ("card_synthesis", "card_translation", "ai_research", "sa_review_summary"):
         models = view["tasks"][task]["providers"]["openai"]["models"]
         entries = [entry for entry in models if entry["id"] == MODEL]
         assert len(entries) == 1

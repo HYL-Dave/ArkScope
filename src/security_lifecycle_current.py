@@ -165,6 +165,8 @@ def _action(review, cases, transitions, store, *, today):
         if not result["current_effects_match"]:
             result["state"] = "applied_state_changed"
         result["kind"] = "recheck" if review["bucket"] == "current" else "none"
+    elif status in {"approved", "needs_review"} and transition["approval_authority"] == "automation_policy":
+        result.update(state="blocked", kind="recheck", block_reasons=["fresh_provider_review_required"])
     elif status == "approved":
         result["state"] = "scheduled" if transition["execute_on"] > today else "approved"
         result["kind"] = "none" if result["state"] == "scheduled" else "resume"
@@ -179,8 +181,6 @@ def _action(review, cases, transitions, store, *, today):
         result["kind"] = "recheck" if review["bucket"] == "current" else "none"
     if review.get("historical"):
         result["kind"] = "none"
-        if case and case["source"] == "sec_edgar":
-            result["can_reverse"] = False
     return result
 
 

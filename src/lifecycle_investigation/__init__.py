@@ -1,1 +1,1 @@
-"""Target-scoped, attended investigation of listing status and symbol continuity."""
+"""Manual listing checks and read-only historical model evidence."""

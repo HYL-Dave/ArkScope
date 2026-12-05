@@ -390,7 +390,7 @@ def test_discover_keeps_reviewed_current_models_available_to_existing_task_route
 
     assert result.status == "ok"
     assert set(result.models[0].task_route_tasks) == {
-        "card_synthesis", "card_translation", "ai_research", "lifecycle_investigation", "sa_review_summary",
+        "card_synthesis", "card_translation", "ai_research", "sa_review_summary",
     }
 
 

@@ -368,10 +368,6 @@ const settings = {
         label: "AI 研究",
         description: "執行多步驟 AI 研究工作。",
       },
-      lifecycleInvestigation: {
-        label: "標的事件調查",
-        description: "上市狀態、代號與生效日期。",
-      },
       saArticleClassification: {
         label: "SA 文章審查",
         description: "文章全文、圖片與關聯判斷。",
@@ -456,8 +452,6 @@ const settings = {
       },
     },
     test: {
-      connectionAndFormat: "連線與格式測試",
-      connectionAndFormatSucceeded: "連線與格式檢查通過",
       run: "實際測試",
       running: "實際測試中…",
       succeeded: "實際測試通過",

@@ -89,11 +89,8 @@ def test_nonfinite_numbers_are_rejected_before_journaling(number, nested, operat
 
 
 @pytest.mark.parametrize("module,names", [
-    ("lifecycle_investigation.store", {"canonical_json", "digest_json"}),
+    ("lifecycle_investigation.store", {"digest_json"}),
     ("lifecycle_investigation.adoption", {"digest_json"}),
-    ("lifecycle_investigation.agent", {"digest_json"}),
-    ("lifecycle_investigation.target", {"digest_json"}),
-    ("lifecycle_investigation.review", {"canonical_json"}),
     ("ticker_identity_history", {"digest_json"}),
 ])
 def test_journal_consumers_import_the_neutral_codec_directly(module, names):

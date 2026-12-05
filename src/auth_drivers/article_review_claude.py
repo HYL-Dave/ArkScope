@@ -43,8 +43,8 @@ from src.llm_payload_limits import MAX_MODEL_PAYLOAD_BYTES
 from . import claude_agent_sdk_runtime as runtime
 from .claude_agent_sdk_runtime import review_request_output_cap
 from . import subscription_structured_output as facade
-from .lifecycle_web_models import WebModelError, require_response_model, validate_output
-from .lifecycle_web_usage import claude_usage_observation, validate_usage_observation
+from .structured_model_result import WebModelError, require_response_model, validate_output
+from .structured_model_usage import claude_usage_observation, validate_usage_observation
 
 
 # The public query() wrapper does not explicitly close its inner iterator on

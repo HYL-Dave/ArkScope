@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInvestigationRuntime, parseInvestigationRun, parseInvestigationPreflight, parseInvestigationTargets, parseInvestigationProviders, parseInvestigationActions } from "./investigationContract";
+import { parseInvestigationRun, parseInvestigationTargets, parseInvestigationProviders, parseInvestigationActions } from "./investigationContract";
 
 export const runtime = { model_submissions: 24, web_actions: 24, source_reads: 32, http_requests: 96,
   local_queries: 20, deadline_seconds: 1800, model_timeout_seconds: 600, api_output_tokens: 8192, retained_source_mib: 512 };
@@ -16,7 +16,6 @@ export const run = { version: 2, run_id: "li_test", ticker: "TA", status: "runni
 
 describe("independent investigation payloads", () => {
   it("admits complete payloads without a case and strips unprojected private metadata", () => {
-    expect(parseInvestigationPreflight(preflight).target?.ticker).toBe("TA");
     expect(parseInvestigationRun({ ...run, internal: "secret" })).not.toHaveProperty("internal");
     expect(parseInvestigationTargets({ version: 2, targets: [{ ticker: "TA", secret: "private" }] })).toEqual([{ ticker: "TA" }]);
   });
@@ -27,13 +26,6 @@ describe("independent investigation payloads", () => {
   it("rejects false success, wrong target and unusable preflight", () => {
     expect(() => parseInvestigationRun({ ...run, action: "terminal_delisting" })).toThrow();
     expect(() => parseInvestigationRun({ ...run, ticker: "OTHER" })).toThrow();
-    expect(() => parseInvestigationPreflight({ ...preflight, available: false })).toThrow();
-  });
-  it("runtime import is strict, bounded and roundtrips exactly", () => {
-    expect(parseInvestigationRuntime(runtime)).toEqual(runtime);
-    expect(() => parseInvestigationRuntime({ ...runtime, model_submissions: 0 })).toThrow();
-    expect(() => parseInvestigationRuntime({ ...runtime, model_submissions: true })).toThrow();
-    expect(() => parseInvestigationRuntime({ ...runtime, retry: true })).toThrow();
   });
   it("reads dated provider facts and pending actions without leaking locators", () => {
     const snapshot = { version: 2, ticker: "TA", decision: null, observations: { observed_at: "2026-09-08T01:00:00Z", listings: [{ provider: "massive", candidate_ticker: "TA",

@@ -7,7 +7,6 @@ import sqlite3
 import pytest
 
 from src import sa_capture_store as store
-from src.lifecycle_investigation.news import LocalNews
 from src.service.sa_market_news_density import prepare_market_news_events
 from src.tools import sa_tools, sa_digest_tools
 from tests.test_sa_news_publication_store import backend, date_evidence, news, FIELDS
@@ -53,26 +52,6 @@ def test_digest_does_not_drop_date_only_item_inside_cutoff(captured):
     assert result["published_precision"] == "date"
 
 
-def test_lifecycle_search_and_read_preserve_date_precision(captured):
-    captured.save_sa_market_news_detail("4650038", "The original full text.")
-    local = LocalNews(None, captured._sa_db)
-    result = local.search(ticker="NOW", since="2026-10-05", until="2026-10-05")
-    assert result["status"] == "ok"
-    assert len(result["items"]) == 1
-    meta = result["items"][0]
-    assert meta["published_at"] is None
-    assert meta["published_date"] == "2026-10-05"
-    assert local.read(meta["candidate_id"])["published_precision"] == "date"
-
-
-def test_reobserving_same_publication_does_not_invalidate_research_candidate(captured):
-    captured.save_sa_market_news_detail("4650038", "The original full text.")
-    local = LocalNews(None, captured._sa_db)
-    candidate = local.search(ticker="NOW", since="2026-10-05", until="2026-10-05")["items"][0]
-    captured.upsert_sa_market_news([news(**{**date_evidence(), "published_observed_at":"2026-10-07T21:31:00Z"}, summary="A market news summary")])
-    assert local.read(candidate["candidate_id"])["published_date"] == "2026-10-05"
-
-
 def test_recovery_readback_never_substitutes_capture_for_publication(captured):
     row = captured.query_sa_market_news_recovery_rows(["4650038"])[0]
     assert row["published_at"] is None
@@ -110,17 +89,6 @@ def test_reading_v9_does_not_migrate_or_hide_legacy_news(captured):
     assert row["published_source"] == "legacy"
     with store.connect(captured._sa_db, read_only=True) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
-
-
-def test_lifecycle_pagination_uses_same_day_window_order_as_sql(backend):
-    backend.upsert_sa_market_news([
-        news("a", title="A", published_at="2026-10-04T19:00:00Z"),
-        news("b", title="B", published_at="2026-10-04T18:00:00Z"),
-        news("c", title="C", **date_evidence()),
-    ])
-    local = LocalNews(None, backend._sa_db)
-    pages = [local.search(ticker="NOW", offset=i, limit=1)["items"][0] for i in range(3)]
-    assert [item["title"] for item in pages] == ["A", "B", "C"]
 
 
 def test_history_source_preserves_date_precision():

@@ -45,10 +45,27 @@ def _run_due(c, monkeypatch):
     monkeypatch.setattr(scheduler, "_service", lambda: c["service"])
     monkeypatch.setattr(scheduler, "require_profile_state_write", lambda *args, **kwargs: None)
     return scheduler.run_due_ticker_identity_transitions(
-        allow_automation_approved=True,
+        allow_automation_approved=False,
         transition_mutation_allowed=lambda: True,
         now=datetime.fromisoformat(c["now"][0].replace("Z", "+00:00")),
     )
+
+
+def _use_same_listing_identity(monkeypatch):
+    records = tuple(replace(row, primary_exchange="XNYS", security_type="CS", issuer_cik="0000000001")
+                    if row.delisted_utc else row for row in terminal_records())
+    monkeypatch.setattr(workflow_fixtures, "terminal_records", lambda: records)
+    return records
+
+
+def _fresh_check(c, material=None):
+    c["now"][0] = "2026-09-05T01:01:00Z"
+    values = c["material"] if material is None else material
+    c["checks"].record(ticker="OLD", at=c["now"][0], evidence=values, diagnostics={})
+
+
+def _human_apply(c):
+    return workflow_fixtures.confirm_snapshot(c, prepare_snapshot(c))
 
 
 def _reader(c):
@@ -73,26 +90,25 @@ def _profile_snapshot(c):
 def test_applied_rollover_replaces_obsolete_pending_projection_without_losing_receipts(
     tmp_path, monkeypatch, scheduler_first,
 ):
+    _use_same_listing_identity(monkeypatch)
     c = setup_workflow(tmp_path, assess=False)
     initial_sources = c["sources"]()
     old = _v6_approval(c, monkeypatch)
     if scheduler_first:
         blocked = _run_due(c, monkeypatch)
         assert blocked["applied"] == 0
-        assert blocked["needs_review"] == 1
+        assert blocked["due"] == 0 and blocked["needs_review"] == 0
         assert c["sources"]() == initial_sources
 
-    seed_legacy_approval(c)
-    applied = _run_due(c, monkeypatch)
-    assert applied["applied"] == 1
-    assert applied["needs_review"] == (0 if scheduler_first else 1)
+    _fresh_check(c)
+    assert _human_apply(c)["status"] == "applied"
     with pytest.raises(ValueError, match="target_not_tracked"):
         prepare_snapshot(c)
     transitions = transition_rows(c)
     assert len(transitions) == 2
     stale = next(row for row in transitions if row["transition_id"] == old["transition_id"])
     replacement = next(row for row in transitions if row["transition_id"] != old["transition_id"])
-    assert stale["status"] == "needs_review"
+    assert stale["status"] == "approved" and stale["approval_authority"] == "automation_policy"
     assert replacement["status"] == "applied"
     before = _profile_snapshot(c)
 
@@ -116,64 +132,55 @@ def test_applied_rollover_replaces_obsolete_pending_projection_without_losing_re
 
 
 @pytest.mark.parametrize("attempted", (False, True))
-def test_unreplaced_old_policy_approval_remains_actionable(tmp_path, monkeypatch, attempted):
+def test_unreplaced_old_policy_approval_requires_a_fresh_check(tmp_path, monkeypatch, attempted):
     c = setup_workflow(tmp_path, assess=False)
     old = _v6_approval(c, monkeypatch)
     if attempted:
-        assert _run_due(c, monkeypatch)["needs_review"] == 1
+        assert _run_due(c, monkeypatch)["due"] == 0
     _, row = _current(c)
     assert row["next_action"]["transition_id"] == old["transition_id"]
-    assert row["next_action"]["state"] == ("blocked" if attempted else "approved")
-    assert row["next_action"]["kind"] == ("recheck" if attempted else "resume")
+    assert row["next_action"]["state"] == "blocked"
+    assert row["next_action"]["kind"] == "recheck"
+    assert row["next_action"]["block_reasons"] == ["fresh_provider_review_required"]
     assert row["bucket"] == "attention"
     assert row["collection"]["state"] == "tracking"
 
 
-def test_current_policy_pending_action_still_precedes_an_older_applied_receipt(tmp_path, monkeypatch):
+def test_later_automatic_receipt_is_readonly_even_after_an_attended_change_was_applied(tmp_path, monkeypatch):
+    _use_same_listing_identity(monkeypatch)
     c = setup_workflow(tmp_path, assess=False)
-    with monkeypatch.context() as previous:
-        previous.setattr(policy, "AUTOMATION_POLICY_VERSION", "trusted-lifecycle-automation-v6")
-        previous.setattr(policy, "RULE_VERSIONS", {**policy.RULE_VERSIONS, "lifecycle.provider_listing_status": "2"})
-        old = _v6_approval(c, previous)
-        assert _run_due(c, previous)["applied"] == 1
+    old = _human_apply(c)
+    assert old["status"] == "applied"
     profile = ProfileStateStore(c["profile"])
     profile.restore_ticker("OLD")
     profile.set_universe_hidden("OLD", False)
+    _fresh_check(c)
     seed_legacy_approval(c)
     pending = next(row for row in transition_rows(c) if row["transition_id"] != old["transition_id"])
     result, row = _current(c)
     assert row["next_action"]["transition_id"] == pending["transition_id"]
-    assert row["next_action"]["state"] == "approved"
-    assert row["next_action"]["kind"] == "resume"
-    assert row["reason"] == "action_pending"
+    assert row["next_action"]["state"] == "blocked"
+    assert row["next_action"]["kind"] == "recheck"
+    assert row["next_action"]["block_reasons"] == ["fresh_provider_review_required"]
     assert result["counts"] == {"attention": 1, "history": 0}
 
 
 @pytest.mark.parametrize("old_policy,ended", (("current", "2025-01-15"), ("v6", "2025-02-01")))
 def test_only_obsolete_policy_approvals_for_the_same_event_are_superseded(tmp_path, monkeypatch, old_policy, ended):
-    records = tuple(replace(row, primary_exchange="XNYS", security_type="CS", issuer_cik="0000000001")
-                    if row.delisted_utc else row for row in terminal_records())
-    monkeypatch.setattr(workflow_fixtures, "terminal_records", lambda: records)
+    records = _use_same_listing_identity(monkeypatch)
     c = setup_workflow(tmp_path, assess=False)
     if old_policy == "v6":
         pending = _v6_approval(c, monkeypatch)
     else:
         pending = seed_legacy_approval(c)
     _, original_review = _current(c)
-    c["now"][0] = "2026-09-05T01:01:00Z"
-    material = tuple(_evidence(replace(row, delisted_utc=ended) if row.delisted_utc else row)
-                     for row in records) + (events(()),)
-    c["checks"].record(ticker="OLD", at=c["now"][0], evidence=material, diagnostics={})
-    seed_legacy_approval(c)
-    replacement = next(row for row in transition_rows(c) if row["transition_id"] != pending["transition_id"])
-    assert c["service"].execute_transition(
-        replacement["transition_id"], preview_sha256=replacement["approved_preview_sha256"],
-        trigger="scheduler", before_write=lambda: None,
-    )["status"] == "applied"
+    material = tuple(_evidence(replace(row, delisted_utc=ended) if row.delisted_utc else row) for row in records) + (events(()),)
+    _fresh_check(c, material)
+    assert _human_apply(c)["status"] == "applied"
     _, row = _current(c, review_id=original_review["review_id"])
     assert row["next_action"]["transition_id"] == pending["transition_id"]
-    assert row["next_action"]["state"] == "approved"
-    assert row["reason"] == "action_pending"
+    assert row["next_action"]["state"] == "blocked"
+    assert row["next_action"]["block_reasons"] == ["fresh_provider_review_required"]
 
 
 @pytest.mark.parametrize("execute_on,state", (("2025-01-15", "approved"), ("2026-09-06", "scheduled")))

@@ -273,8 +273,7 @@ This is an orchestration, Settings and persisted-job contract change, not an SDK
 turn-limit tweak. The current journal's two-call CHECK needs explicit versioned
 upgrade/readback, and task/runtime contracts need backend/frontend parity.
 Approved direction does not mean the feature is implemented, tested or installed.
-The delivery amendment is
-`docs/superpowers/plans/2026-09-07-lifecycle-web-bounded-followup.md`.
+This describes the former model workflow, now retired. Market checks and human confirmation remain; historical results are read-only.
 
 ### Entry And Execution
 

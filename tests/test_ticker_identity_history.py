@@ -7,20 +7,10 @@ import sqlite3
 import pytest
 
 from src.ticker_identity_transition import TransitionOptions, TickerIdentityTransitionStore
+from tests.lifecycle_archive_fixture import archived_decision
 from tests.test_security_lifecycle_review import deny_network, rows
 from tests.test_security_lifecycle_review_routes import client
 from tests.test_security_lifecycle_terminal_workflow import setup_workflow
-
-
-def publisher_date_fixture(monkeypatch, value):
-    from tests import test_lifecycle_investigation_review as owner
-    original = owner.corpus
-    def corpus(*args, **kwargs):
-        path = original(*args, **kwargs)
-        with sqlite3.connect(path) as conn:
-            conn.execute("UPDATE news_articles SET published_at=?", (value,))
-        return path
-    monkeypatch.setattr(owner, "corpus", corpus)
 
 
 def legacy(c):
@@ -94,18 +84,13 @@ def test_approved_review_snapshot_survives_later_assessment_and_source_changes(t
     ("openai", "chatgpt_oauth", "gpt-6-luna"), ("openai", "api_key", "gpt-6-luna"),
 ])
 def test_target_investigation_history_names_the_recorded_model_and_cited_news_only(tmp_path, monkeypatch, provider, auth, model):
-    from tests.test_lifecycle_investigation_review import context
-    from src.lifecycle_investigation.review import prepare, confirm
-    c = context(tmp_path, provider=provider, auth=auth)
-    options = TransitionOptions(execute_on=None)
-    packet = prepare(c["service"], c["run_id"], options=options)
-    assert confirm(c["service"], c["run_id"], packet_sha256=packet["packet_sha256"], action=packet["action"],
-        options=options, before_write=lambda: None)["status"] == "applied"
+    variant = {("anthropic", "claude_code_oauth"): "claude_subscription", ("anthropic", "api_key"): "anthropic_key",
+               ("openai", "chatgpt_oauth"): "openai_subscription", ("openai", "api_key"): "openai_key"}[provider, auth]
+    c = archived_decision(tmp_path, variant)
     def forbidden(*args, **kwargs):
         raise AssertionError("History must not re-run source parsing or current model admission")
     monkeypatch.setattr("src.lifecycle_investigation.adoption.validated_read", forbidden)
     monkeypatch.setattr("src.lifecycle_investigation.adoption.as_adoption", forbidden)
-    monkeypatch.setattr("src.security_lifecycle_web_contract.validate_selection", forbidden)
     before = rows(c)
     decision = history(c, monkeypatch)[0].get("decision")
     assert decision is not None
@@ -182,9 +167,7 @@ def test_current_history_requires_approved_passage_digest_even_when_result_is_re
     from src.lifecycle_journal_codec import canonical_json, digest_json
     from src.security_lifecycle_review import packet_digest, confirmation_for
     from src.ticker_identity_transition import profile_snapshot_sha256
-    from tests.test_lifecycle_investigation_review import context, prepare, confirm
-    c = context(tmp_path)
-    applied = confirm(c, prepare(c))
+    c = archived_decision(tmp_path)
     with sqlite3.connect(c["profile"]) as conn:
         saved = json.loads(conn.execute("SELECT payload_json FROM lifecycle_investigation_results").fetchone()[0])
         saved["validated"]["passages"][0][field] = value
@@ -192,15 +175,15 @@ def test_current_history_requires_approved_passage_digest_even_when_result_is_re
         damage_saved_rows(conn, "lifecycle_investigation_results",
             "UPDATE lifecycle_investigation_results SET payload_json=?,payload_sha256=?", (canonical_json(saved), result_digest))
         store = TickerIdentityTransitionStore(conn)
-        preview = store.get(applied["transition_id"])["approved_preview"]
+        preview = store.get(c["transition_id"])["approved_preview"]
         receipt = preview["review_confirmation"]
         packet = receipt["packet"]
         packet["web"]["result_sha256"] = result_digest
         receipt["packet_sha256"] = packet["packet_sha256"] = packet_digest(packet)
         digest = preview["preview_sha256"] = profile_snapshot_sha256(preview)
         conn.execute("UPDATE ticker_identity_transitions SET approved_preview_json=?,approved_preview_sha256=? WHERE transition_id=?",
-            (json.dumps(preview), digest, applied["transition_id"]))
-        assert confirmation_for(store.get(applied["transition_id"]))["packet"] == packet
+            (json.dumps(preview), digest, c["transition_id"]))
+        assert confirmation_for(store.get(c["transition_id"]))["packet"] == packet
     decision = history(c, monkeypatch)[0]["decision"]
     assert decision["summary"] is None
     assert decision["sources"] == []
@@ -209,13 +192,7 @@ def test_current_history_requires_approved_passage_digest_even_when_result_is_re
 
 @pytest.mark.parametrize("published", ["September 1, 2026", "Sep 1, 2026 08:30 ET"])
 def test_history_preserves_valid_publisher_date_text_from_the_real_investigation(tmp_path, monkeypatch, published):
-    from tests.test_lifecycle_investigation_review import context
-    from src.lifecycle_investigation.review import prepare, confirm
-    publisher_date_fixture(monkeypatch, published)
-    c = context(tmp_path, provider="anthropic", auth="claude_code_oauth")
-    options = TransitionOptions(execute_on=None)
-    packet = prepare(c["service"], c["run_id"], options=options)
-    confirm(c["service"], c["run_id"], packet_sha256=packet["packet_sha256"], action=packet["action"], options=options, before_write=lambda: None)
+    c = archived_decision(tmp_path, "dated" if published.startswith("Sep ") else "claude_subscription")
     decision = history(c, monkeypatch)[0]["decision"]
     assert decision["gaps"] == []
     assert decision["sources"][0]["published_at"] == published
@@ -243,12 +220,10 @@ def test_damaged_approval_does_not_erase_activity_or_offer_a_fabricated_explanat
 def test_current_history_rejects_resigned_missing_or_corrupt_investigation_binding(tmp_path, monkeypatch, binding):
     from src.security_lifecycle_review import packet_digest, confirmation_for
     from src.ticker_identity_transition import profile_snapshot_sha256
-    from tests.test_lifecycle_investigation_review import context, prepare, confirm
-    c = context(tmp_path)
-    applied = confirm(c, prepare(c))
+    c = archived_decision(tmp_path)
     with sqlite3.connect(c["profile"]) as conn:
         store = TickerIdentityTransitionStore(conn)
-        transition = store.get(applied["transition_id"])
+        transition = store.get(c["transition_id"])
         preview = transition["approved_preview"]
         receipt = preview["review_confirmation"]
         packet = receipt["packet"]
@@ -263,8 +238,8 @@ def test_current_history_rejects_resigned_missing_or_corrupt_investigation_bindi
         receipt["packet_sha256"] = packet["packet_sha256"] = packet_digest(packet)
         digest = preview["preview_sha256"] = profile_snapshot_sha256(preview)
         conn.execute("UPDATE ticker_identity_transitions SET approved_preview_json=?,approved_preview_sha256=? WHERE transition_id=?",
-            (json.dumps(preview), digest, applied["transition_id"]))
-        assert confirmation_for(store.get(applied["transition_id"]))["packet"] == packet
+            (json.dumps(preview), digest, c["transition_id"]))
+        assert confirmation_for(store.get(c["transition_id"]))["packet"] == packet
     before = rows(c)
     items = history(c, monkeypatch)
     assert len(items) == 1 and items[0]["activity_type"] == "applied"
@@ -281,14 +256,7 @@ def test_current_persisted_history_matches_frontend_shape_without_rewriting_hist
         c = setup_workflow(tmp_path, event_available=False)
         legacy(c)
     else:
-        from tests.test_lifecycle_investigation_review import context
-        from src.lifecycle_investigation.review import prepare, confirm
-        publisher_date_fixture(monkeypatch, "September 1, 2026")
-        c = context(tmp_path, provider="anthropic", auth="claude_code_oauth")
-        options = TransitionOptions(execute_on=None)
-        packet = prepare(c["service"], c["run_id"], options=options)
-        confirm(c["service"], c["run_id"], packet_sha256=packet["packet_sha256"], action=packet["action"],
-            options=options, before_write=lambda: None)
+        c = archived_decision(tmp_path, "claude_subscription")
     expected = json.loads((Path(__file__).parent / "fixtures/ticker_history_decisions_v1.json").read_text())[lane]
     if lane == "llm":
         assert expected["model"] == {"provider": "anthropic", "auth_mode": "claude_code_oauth", "model": "claude-sonnet-5-5"}

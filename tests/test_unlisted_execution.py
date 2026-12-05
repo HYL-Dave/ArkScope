@@ -68,10 +68,9 @@ def test_route_save_rejects_unlisted_model_without_rewriting_existing_selection(
     assert routes.get("card_translation") == previous
 
 
-def test_translation_adapter_removed_but_live_web_contract_retained():
+def test_translation_adapter_removed_but_shared_event_identity_contract_retained():
     root = Path(__file__).resolve().parents[1]
     assert not (root / "src/auth_drivers/codex_translation_adapter.py").exists()
-    from src.auth_drivers import lifecycle_web_codex
     from src.auth_drivers.codex_event_contract import CodexEventError, _validate_event_identity
 
     with pytest.raises(CodexEventError) as caught:
@@ -80,7 +79,6 @@ def test_translation_adapter_removed_but_live_web_contract_retained():
             thread_id="owned-thread", turn_id="turn",
         )
     assert caught.value.code == "protocol_incompatible"
-    assert lifecycle_web_codex._validate_event_identity is _validate_event_identity
 
 
 def test_openai_agent_refuses_unknown_model_even_with_no_reasoning(monkeypatch):

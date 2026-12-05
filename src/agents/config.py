@@ -63,10 +63,6 @@ class AgentConfig(BaseModel):
     ai_research_model: str = "gpt-6.1-terra"
     ai_research_effort: str = "xhigh"
 
-    lifecycle_investigation_provider: str = "anthropic"
-    lifecycle_investigation_model: str = "claude-sonnet-5-5"
-    lifecycle_investigation_effort: str = "high"
-
     sa_article_classification_provider: str = "anthropic"
     sa_article_classification_model: str = ""
     sa_article_classification_effort: str = "default"
@@ -339,12 +335,6 @@ def _cached_agent_config(paths: tuple[Path, Path]) -> AgentConfig:
         config.ai_research_model = llm_prefs["ai_research_model"]
     if "ai_research_effort" in llm_prefs:
         config.ai_research_effort = llm_prefs["ai_research_effort"]
-    if "lifecycle_investigation_provider" in llm_prefs:
-        config.lifecycle_investigation_provider = llm_prefs["lifecycle_investigation_provider"]
-    if "lifecycle_investigation_model" in llm_prefs:
-        config.lifecycle_investigation_model = llm_prefs["lifecycle_investigation_model"]
-    if "lifecycle_investigation_effort" in llm_prefs:
-        config.lifecycle_investigation_effort = llm_prefs["lifecycle_investigation_effort"]
     for task in ("sa_article_classification", "sa_review_summary"):
         for field in ("provider", "model", "effort"):
             key = f"{task}_{field}"
@@ -478,11 +468,6 @@ _TASK_ENV = {
         "ARKSCOPE_AI_RESEARCH_PROVIDER",
         "ARKSCOPE_AI_RESEARCH_MODEL",
         "ARKSCOPE_AI_RESEARCH_EFFORT",
-    ),
-    "lifecycle_investigation": (
-        "ARKSCOPE_LIFECYCLE_INVESTIGATION_PROVIDER",
-        "ARKSCOPE_LIFECYCLE_INVESTIGATION_MODEL",
-        "ARKSCOPE_LIFECYCLE_INVESTIGATION_EFFORT",
     ),
 }
 _TASK_PROFILE_FIELDS = {

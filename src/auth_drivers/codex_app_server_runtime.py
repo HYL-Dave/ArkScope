@@ -118,13 +118,9 @@ def _config_cli_value(value: bool | str | int) -> str:
     return json.dumps(value, ensure_ascii=True)
 
 
-def _app_server_command(runtime: CodexAppServerRuntime, purpose: str | None = None) -> list[str]:
-    items = _CLOSED_CONFIG_ITEMS
-    if purpose is not None:
-        from src.auth_drivers.codex_web_policy import web_codex_configuration
-        items = tuple(web_codex_configuration(purpose).items())
+def _app_server_command(runtime: CodexAppServerRuntime) -> list[str]:
     command = [str(runtime.launcher)]
-    for key, value in items:
+    for key, value in _CLOSED_CONFIG_ITEMS:
         command.extend(("-c", f"{key}={_config_cli_value(value)}"))
     command.extend(("app-server", "--strict-config", "--stdio"))
     return command
@@ -619,13 +615,9 @@ def run_authenticated_codex_operation(
     max_request_bytes: int = _DEFAULT_MAX_REQUEST_BYTES,
     max_stdout_bytes: int = _DEFAULT_MAX_STDOUT_BYTES,
     max_stderr_bytes: int = _DEFAULT_MAX_STDERR_BYTES,
-    purpose: str | None = None,
     poll_check: Callable[[], None] | None = None,
 ) -> tuple[CodexAuthenticatedContext, _T]:
     """Run one isolated authenticated operation and always reap its process."""
-    if purpose is not None:
-        from src.auth_drivers.codex_web_policy import web_codex_configuration
-        web_codex_configuration(purpose)
     if poll_check is not None:
         if not callable(poll_check):
             raise _fail("adapter_unavailable")
@@ -663,7 +655,7 @@ def run_authenticated_codex_operation(
             poll_check()
         try:
             process = subprocess.Popen(
-                _app_server_command(runtime, purpose),
+                _app_server_command(runtime),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

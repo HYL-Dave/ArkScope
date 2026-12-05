@@ -11,7 +11,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel, Field
 
 Provider = Literal["anthropic", "openai"]
-TaskId = Literal["card_synthesis", "card_translation", "ai_research", "lifecycle_investigation", "sa_article_classification", "sa_review_summary"]
+TaskId = Literal["card_synthesis", "card_translation", "ai_research", "sa_article_classification", "sa_review_summary"]
 TASK_IDS: tuple[TaskId, ...] = get_args(TaskId)
 RouteSource = Literal["env", "db", "profile", "default", "unconfigured"]
 EffortId = Literal["default", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
@@ -127,13 +127,6 @@ TASKS: list[TaskInfo] = [
         description="The interactive AI 研究 surface.",
         default_provider="openai",
         recommended_model="gpt-6.1-terra",
-    ),
-    TaskInfo(
-        id="lifecycle_investigation",
-        label="Lifecycle Investigation",
-        description="Establish the tracked security's trading status, symbol continuity, and effective timing.",
-        default_provider="anthropic",
-        recommended_model="claude-sonnet-5-5",
     ),
 ]
 
@@ -342,13 +335,6 @@ def task_route_admission_detail(
         return execution_detail
     if capability is not None and capability.task_route_status == "retired":
         return {"code": "model_retired", "field": "model"}
-    if task == "lifecycle_investigation":
-        from src.model_effective import task_capability_ok
-
-        if capability is None:
-            return {"code": "model_not_in_registry", "field": "model"}
-        if not task_capability_ok(task, capability):
-            return {"code": "task_capability_missing", "field": "model"}
     if not effort.strip() or effort in ("default", "none"):
         return {"code": "effort_required", "field": "effort"}
     if provider not in EFFORT_OPTIONS:

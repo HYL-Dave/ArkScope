@@ -147,7 +147,7 @@ def anthropic_wire(monkeypatch, isolated):
     ("ai_research", ("openai", "gpt-6.1-terra", "xhigh")),
     ("card_synthesis", ("anthropic", "", "")),
     ("card_translation", ("anthropic", "", "")),
-    ("lifecycle_investigation", ("anthropic", "", "")),
+    ("sa_review_summary", ("anthropic", "", "")),
 ])
 def test_only_interactive_research_has_a_fallback_when_route_is_absent(isolated, task, expected):
     route = cfg.task_route(task, route_store=SimpleNamespace(get=lambda task: None))

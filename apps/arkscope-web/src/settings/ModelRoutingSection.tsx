@@ -53,8 +53,6 @@ function taskDescription(task: ModelTask, t: SettingsT): string {
       return t(($) => $.models.tasks.cardTranslation.description);
     case "ai_research":
       return t(($) => $.models.tasks.aiResearch.description);
-    case "lifecycle_investigation":
-      return t(($) => $.models.tasks.lifecycleInvestigation.description);
     case "sa_article_classification":
       return t(($) => $.models.tasks.saArticleClassification.description);
     case "sa_review_summary":
@@ -442,9 +440,7 @@ export function ModelRoutingSection({
                 >
                   {currentTest?.loading && testIsCurrent
                     ? t(($) => $.models.test.running)
-                    : task.id === "lifecycle_investigation"
-                      ? t(($) => $.models.test.connectionAndFormat)
-                      : t(($) => $.models.test.run)}
+                    : t(($) => $.models.test.run)}
                 </Button>
                 {context?.auth_mode.includes("oauth") ? (
                   <span className="muted tiny">{t(($) => $.models.test.subscriptionQuota)}</span>
@@ -522,9 +518,7 @@ function TaskModelTestStatus({
     <div className={`test-status ${ok ? "ok" : "bad"}`}>
       <strong>
         {ok
-          ? result.task === "lifecycle_investigation"
-            ? t(($) => $.models.test.connectionAndFormatSucceeded)
-            : t(($) => $.models.test.succeeded)
+          ? t(($) => $.models.test.succeeded)
           : action ?? modelReasonLabel("provider_call_failed", commonT)}
       </strong>
       {result.latency_ms != null ? (

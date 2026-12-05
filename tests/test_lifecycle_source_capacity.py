@@ -4,7 +4,16 @@ import json
 
 import pytest
 
-from tests.test_security_lifecycle_web_finding import source_page
+from src.lifecycle_public_sources import PublicSourcePage, _capture_digest
+from datetime import datetime, timezone
+
+def source_page(text, url="https://ir.example.com/notice"):
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    page = PublicSourcePage(url, (), digest, digest, text, "text/plain", "2026-09-06T01:00:00+00:00")
+    return replace(page, capture_sha256=_capture_digest(page))
+
+
+NOTICE = "Issuer Old Inc Class A common stock (OLD) was delisted from NASDAQ effective September 1, 2026."
 
 
 @pytest.mark.parametrize("text", [
@@ -42,22 +51,3 @@ def test_large_page_hash_never_serializes_the_whole_source_at_once(monkeypatch):
     monkeypatch.setattr(sources.json, "dumps", bounded)
     assert sources._capture_digest(page) == expected
     assert len([length for length in chunks if length == 65536]) == 8
-
-
-@pytest.mark.parametrize("mime", ["text/plain", "application/json", "application/xml"])
-def test_full_context_reuses_the_retained_text_without_a_second_source_copy(mime):
-    from src.lifecycle_public_sources import _capture_digest
-    from src.lifecycle_source_context import select_source_context
-    from tests.test_security_lifecycle_web_finding import public_input
-
-    text = "\U00020000" * 50000
-    if mime == "application/json":
-        text = json.dumps({"description": text}, ensure_ascii=False)
-    elif mime == "application/xml":
-        text = "<description>" + text + "</description>"
-    page = replace(source_page(text), mime_type=mime)
-    page = replace(page, capture_sha256=_capture_digest(page))
-    material = select_source_context(public_input(), page).prompt_material(page)
-    assert material["coverage"] == "full_text"
-    assert material["passages"][0]["text"] is page.text
-    assert material["passages"][0]["end_byte"] == len(text.encode())

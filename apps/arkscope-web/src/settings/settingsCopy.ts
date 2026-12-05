@@ -156,8 +156,6 @@ export function settingsTaskLabel(task: ModelTask, t: SettingsT): string {
       return t(($) => $.models.tasks.cardTranslation.label);
     case "ai_research":
       return t(($) => $.models.tasks.aiResearch.label);
-    case "lifecycle_investigation":
-      return t(($) => $.models.tasks.lifecycleInvestigation.label);
     case "sa_article_classification":
       return t(($) => $.models.tasks.saArticleClassification.label);
     case "sa_review_summary":

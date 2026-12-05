@@ -142,13 +142,13 @@ def test_defaults_everything_disabled():
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_sec_schedule_disabled_even_with_old_enabled_key(hermetic, monkeypatch, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_schema import create_profile_schema
 
     if journal_installed:
         with sqlite3.connect(hermetic.db_path) as conn:
             create_profile_schema(conn)
-            install_journal(conn, at="2026-09-08T00:00:00Z")
+            seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
     hermetic.set_setting("schedule.sec_corporate_actions.enabled", "true")
     assert "sec_research_filings" in ds.SOURCES, "new default-disabled source absent"
     cfg = ds.source_config("sec_research_filings")
@@ -163,13 +163,13 @@ def test_sec_schedule_disabled_even_with_old_enabled_key(hermetic, monkeypatch, 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_deleted_sec_source_is_absent_from_configuration(hermetic, journal_installed):
     from src.api.routes.schedule import get_schedule
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_schema import create_profile_schema
 
     if journal_installed:
         with sqlite3.connect(hermetic.db_path) as conn:
             create_profile_schema(conn)
-            install_journal(conn, at="2026-09-08T00:00:00Z")
+            seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
     hermetic.set_setting("schedule.sec_corporate_actions.enabled", "true")
     assert "sec_corporate_actions" not in ds.SOURCES
     assert "sec_corporate_actions" not in get_schedule()["sources"]
@@ -179,13 +179,13 @@ def test_deleted_sec_source_is_absent_from_configuration(hermetic, journal_insta
 
 @pytest.mark.parametrize("journal_installed", (False, True))
 def test_deleted_sec_source_is_ordinary_unknown_without_dispatch(hermetic, monkeypatch, journal_installed):
-    from src.lifecycle_investigation.schema import install_journal
+    from tests.lifecycle_archive_fixture import seed_empty_journal
     from src.security_lifecycle_schema import create_profile_schema
 
     if journal_installed:
         with sqlite3.connect(hermetic.db_path) as conn:
             create_profile_schema(conn)
-            install_journal(conn, at="2026-09-08T00:00:00Z")
+            seed_empty_journal(conn, at="2026-09-08T00:00:00Z")
 
     def denied(*args, **kwargs):
         pytest.fail("unknown source reached execution or state persistence")

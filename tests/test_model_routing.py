@@ -53,7 +53,7 @@ def test_model_catalog_exposes_seed_models(tmp_path):
     assert by_id["gpt-6-luna"]["effort_options"] == [
         "none", "low", "medium", "high", "xhigh", "max",
     ]
-    assert set(res["routes"]) == {"card_synthesis", "card_translation", "ai_research", "lifecycle_investigation", "sa_article_classification", "sa_review_summary"}
+    assert set(res["routes"]) == {"card_synthesis", "card_translation", "ai_research", "sa_article_classification", "sa_review_summary"}
     assert not res["routes"]["sa_review_summary"]["model"]
     translation = next(
         task for task in res["tasks"] if task["id"] == "card_translation"
@@ -1053,7 +1053,7 @@ def test_import_skips_ambiguous_or_retired_route(make_route_store, tmp_path, mod
 
 
 @pytest.mark.parametrize("task", [
-    "card_synthesis", "card_translation", "ai_research", "lifecycle_investigation",
+    "card_synthesis", "card_translation", "ai_research", "sa_review_summary",
 ])
 def test_task_route_read_failure_never_substitutes_yaml(make_route_store, task):
     import sqlite3
@@ -1468,7 +1468,7 @@ def test_api_key_discovery_epoch_capture_failure_skips_cache_write(tmp_path, mon
     assert scope.status == "never_discovered"   # the write truly did not land
 
 
-@pytest.mark.parametrize("task", ["card_synthesis", "card_translation", "lifecycle_investigation", "sa_article_classification", "sa_review_summary"])
+@pytest.mark.parametrize("task", ["card_synthesis", "card_translation", "sa_article_classification", "sa_review_summary"])
 def test_fixed_task_needs_a_whole_saved_choice_and_never_reads_a_provider_default(make_route_store, monkeypatch, task):
     from src.agents import config
     rs = make_route_store({"llm_preferences": {f"{task}_model": "gpt-6-astra"}})
@@ -1484,3 +1484,16 @@ def test_fixed_task_needs_a_whole_saved_choice_and_never_reads_a_provider_defaul
         saved = config.task_route(task, route_store=rs)
         assert (saved.model, saved.effort, saved.source, saved.warning) == ("claude-opus-5-5", "high", "db", None)
         assert rs.delete(task) and config.task_route(task, route_store=rs).source == "unconfigured"
+
+
+def test_retired_investigator_route_is_neither_selectable_nor_erased(make_route_store):
+    from src.agents.config import task_route
+    from src.model_routing import TASK_IDS
+
+    store = make_route_store({})
+    old = "lifecycle_investigation"
+    saved = store.set(old, "openai", "gpt-6-luna", "high")
+    assert old not in TASK_IDS
+    with pytest.raises(ValueError, match="unknown task"):
+        task_route(old, route_store=store)
+    assert store.get(old) == saved

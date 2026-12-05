@@ -12,11 +12,7 @@ follow the selected preview's public original. Capacity is not the bottleneck;
 the one-pass agent cannot repair source coverage and citation/definition/date
 grounding. The user subsequently clarified that one button starts a complete,
 adaptive agent task with its own Settings, not one call or a fixed set of rounds.
-The three-round/six-call proposal is superseded by the independent
-`lifecycle_investigation` task and bounded-loop amendment in
-`docs/superpowers/plans/2026-09-07-lifecycle-web-bounded-followup.md`. Separate
-routing/runtime Settings, journal upgrade/readback and the full UI/agent
-contract now precede further calibration. The clarified scope includes readonly
+The subsequent independent model task and its settings have since been retired. The rest of this dated implementation record describes the earlier contract. The clarified scope includes readonly
 search and body access for already-collected provider/SA news before targeted
 public supplementation; SEC has low default retrieval priority, not a mandatory
 stage. Local snippets, complete bodies, unavailable queries and fresh event
@@ -791,9 +787,7 @@ this slice cannot assume it already supplies dispatch or cancellation.
 At that earlier checkpoint, Anthropic's exact hosted-search/retrieval and
 cancellation contracts still needed their own primary-source check. The preflight
 alone did not establish a complete adapter, enforced envelope, live call count or
-cancellation guarantee. The subsequent four-channel design and measured offline
-implementation are tracked in
-`docs/superpowers/plans/2026-09-06-lifecycle-web-auth-adapters.md`.
+cancellation guarantee. That four-channel investigator has since been retired.
 
 **Inspect/reuse:** `src/research_run_manager.py`, `src/research_runs.py`, supported
 auth/dispatch paths, `src/agents/shared/server_tools.py` and lifecycle routes.

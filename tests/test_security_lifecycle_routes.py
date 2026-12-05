@@ -462,7 +462,7 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
         ),
     }
     assert expected <= rows
-    assert len(rows) == 267
+    assert len(rows) == 259
     assert ("GET", "/sa/article-review/batches/{batch_id}/articles/{article_id}") in rows
     assert ("GET", "/sa/market-news/{news_id}/capture") in rows
     assert ("POST", "/sa/article-review/reader/versions") in rows
@@ -521,20 +521,12 @@ def test_app_mounts_the_exact_lifecycle_route_surface_and_retires_old_review_rou
     assert {row for row in rows if row[1].startswith("/security-lifecycle/investigations/")} == {
         ("GET", "/security-lifecycle/investigations/{run_id}"),  # Retained historical audit read.
         ("GET", "/security-lifecycle/investigations/targets"),
-        ("GET", "/security-lifecycle/investigations/runtime"),
-        ("PUT", "/security-lifecycle/investigations/runtime"),
-        ("POST", "/security-lifecycle/investigations/runtime/reset"),
-        ("GET", "/security-lifecycle/investigations/targets/{ticker}/preflight"),
         ("GET", "/security-lifecycle/investigations/targets/{ticker}/providers"),
         ("POST", "/security-lifecycle/investigations/targets/{ticker}/providers/check"),
         ("POST", "/security-lifecycle/investigations/targets/{ticker}/providers/prepare"),
         ("GET", "/security-lifecycle/investigations/actions"),
-        ("POST", "/security-lifecycle/investigations/targets/{ticker}/runs"),
         ("GET", "/security-lifecycle/investigations/targets/{ticker}/latest"),
         ("GET", "/security-lifecycle/investigations/runs/{run_id}"),
-        ("POST", "/security-lifecycle/investigations/runs/{run_id}/cancel"),
-        ("GET", "/security-lifecycle/investigations/runs/{run_id}/review"),
-        ("POST", "/security-lifecycle/investigations/runs/{run_id}/confirm"),
     }
     assert not {row for row in rows if "/web-" in row[1]}
     assert (

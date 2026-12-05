@@ -84,7 +84,6 @@ export function UniverseView({
               <LifecycleView
                 initialCaseId={caseId}
                 initialTicker={investigationTicker}
-                onNavigate={inventoryProps.onNavigateTarget}
                 runtime={runtime}
               />
             ),
